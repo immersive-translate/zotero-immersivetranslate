@@ -1,12 +1,5 @@
 import { request } from "./request";
-import { HEALTHCHECK_URL_TEST, HEALTHCHECK_URL } from "../utils/const";
-
-export function checkAuthKey(params: { apiKey: string }): Promise<boolean> {
-  return request({
-    url: `/check-key`,
-    params,
-  });
-}
+import { engine } from "../modules/oidc/engine";
 
 export type UploadUrlResponse = {
   result: {
@@ -28,7 +21,6 @@ export type UploadUrlResponse = {
 export function getPdfUploadUrl(): Promise<UploadUrlResponse> {
   return request({
     url: `/pdf-upload-url`,
-    retries: 3,
   });
 }
 
@@ -38,55 +30,17 @@ type UploadPdfRequest = {
 };
 
 export function uploadPdf(data: UploadPdfRequest) {
-  return request({
-    url: data.uploadUrl,
-    method: "PUT",
-    body: data.file,
-    responseType: "arraybuffer",
-    retries: 3,
-    headers: {
-      "Content-Type": "application/pdf",
-    },
-  });
+  const current = engine();
+  const lease = current.session.capture();
+  return current.api.file(data.uploadUrl, "PUT", lease.signal, data.file);
 }
 
 export function downloadPdf(url: string) {
-  return request({
-    url,
-    method: "GET",
-    retries: 3,
-    responseType: "arraybuffer",
-  });
+  const current = engine();
+  const lease = current.session.capture();
+  return current.api.file(url, "GET", lease.signal);
 }
 
-// 国际站用户健康检查API
-export async function checkInternationalServerHealth(): Promise<{
-  success: boolean;
-  status?: number;
-}> {
-  const isDev = addon.data.env === "development";
-  const healthCheckUrl = isDev ? HEALTHCHECK_URL_TEST : HEALTHCHECK_URL;
-
-  try {
-    const response = await request({
-      url: healthCheckUrl,
-      method: "GET",
-      fullFillOnError: true,
-    });
-    ztoolkit.log(
-      "健康检查!!! International User Health Check Response:",
-      response,
-    );
-    if (response.status === 434 && response?.data?.ext1 !== true) {
-      return { success: true, status: response.status };
-    } else {
-      return { success: false, status: response.status };
-    }
-  } catch (error) {
-    ztoolkit.log("Health Check Error:", error);
-    return { success: false };
-  }
-}
 
 type CreateTranslateTaskRequest = {
   objectKey: string;
@@ -127,7 +81,6 @@ export function createTranslateTask(
     url: "/backend-babel-pdf",
     method: "POST",
     body: data,
-    retries: 3,
   });
 }
 
@@ -140,6 +93,7 @@ export function getTranslatePdfCount(
 ): Promise<string> {
   return request({
     url: `/pdf-count`,
+    method: "POST",
     body: data,
   });
 }
@@ -161,7 +115,6 @@ export function getTranslateStatus(
 ): Promise<GetTranslateStatusResponse> {
   return request({
     url: `/pdf/${data.pdfId}/process`,
-    retries: 10,
   });
 }
 
@@ -181,7 +134,6 @@ export function getTranslatePdfResult(
 ): Promise<GetTranslatePdfResultResponse> {
   return request({
     url: `/pdf/${data.pdfId}/temp-url`,
-    retries: 3,
   });
 }
 
@@ -218,7 +170,6 @@ export function getRecordList(
 }
 
 export default {
-  checkAuthKey,
   getPdfUploadUrl,
   createTranslateTask,
   getTranslatePdfCount,
@@ -227,5 +178,4 @@ export default {
   getRecordList,
   uploadPdf,
   downloadPdf,
-  checkInternationalServerHealth,
 };

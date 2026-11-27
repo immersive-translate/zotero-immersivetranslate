@@ -1,48 +1,59 @@
-import { ZoteroToolkit } from "zotero-plugin-toolkit";
+import {
+  BasicTool, ClipboardHelper, DialogHelper, LargePrefHelper, PromptManager,
+  UITool, VirtualizedTableHelper, makeHelperTool,
+} from "zotero-plugin-toolkit";
+import { isWindowAlive } from "./window";
 import { config } from "../../package.json";
 
 export { createZToolkit };
 
-function createZToolkit(): ZoteroToolkit {
-  const _ztoolkit = new ZoteroToolkit();
-  /**
-   * Alternatively, import toolkit modules you use to minify the plugin size.
-   * You can add the modules under the `MyToolkit` class below and uncomment the following line.
-   */
-  // const _ztoolkit = new MyToolkit();
-  initZToolkit(_ztoolkit);
-  return _ztoolkit;
+function createZToolkit() {
+  return new AddonToolkit();
 }
 
-function initZToolkit(_ztoolkit: ReturnType<typeof createZToolkit>) {
-  const env = __env__;
-  _ztoolkit.basicOptions.log.prefix = `[${config.addonName}]`;
-  _ztoolkit.basicOptions.log.disableConsole = env === "production";
-  _ztoolkit.UI.basicOptions.ui.enableElementJSONLog = __env__ === "development";
-  _ztoolkit.UI.basicOptions.ui.enableElementDOMLog = __env__ === "development";
-  // Getting basicOptions.debug will load global modules like the debug bridge.
-  // since we want to deprecate it, should avoid using it unless necessary.
-  // _ztoolkit.basicOptions.debug.disableDebugBridgePassword =
-  //   __env__ === "development";
-  _ztoolkit.basicOptions.api.pluginID = config.addonID;
-  _ztoolkit.ProgressWindow.setIconURI(
-    "default",
-    `chrome://${config.addonRef}/content/icons/favicon.png`,
-  );
-}
-
-import { BasicTool, unregister } from "zotero-plugin-toolkit";
-import { UITool } from "zotero-plugin-toolkit";
-
-class MyToolkit extends BasicTool {
-  UI: UITool;
+// ZoteroToolkit eagerly installs keyboard/reader listeners on construction.
+// Use only the helpers we own, and keep window and shortcut lifetimes explicit.
+class AddonToolkit extends BasicTool {
+  readonly UI = new UITool(this);
+  readonly Clipboard = makeHelperTool(ClipboardHelper, this);
+  readonly LargePrefObject = makeHelperTool(LargePrefHelper, this);
+  readonly VirtualizedTable = makeHelperTool(VirtualizedTableHelper, this);
+  private readonly dialogs = new Set<Window>();
+  readonly Dialog = this.createDialogClass();
+  private prompt?: PromptManager;
 
   constructor() {
     super();
-    this.UI = new UITool(this);
+    const env = __env__;
+    this.basicOptions.log.prefix = `[${config.addonName}]`;
+    this.basicOptions.log.disableConsole = env === "production";
+    this.UI.basicOptions.ui.enableElementJSONLog = env === "development";
+    this.UI.basicOptions.ui.enableElementDOMLog = env === "development";
+    this.basicOptions.api.pluginID = config.addonID;
   }
 
+  get Prompt() {
+    return this.prompt ??= new PromptManager(this);
+  }
+
+  private createDialogClass(): typeof DialogHelper {
+    const dialogs = this.dialogs;
+    return makeHelperTool(class extends DialogHelper {
+      override open(...args: Parameters<DialogHelper["open"]>) {
+        super.open(...args);
+        const win = this.window;
+        dialogs.add(win);
+        win.addEventListener("unload", () => dialogs.delete(win), { once: true });
+        return this;
+      }
+    }, this);
+  }
   unregisterAll() {
-    unregister(this);
+    for (const win of this.dialogs) {
+      if (isWindowAlive(win)) win.close();
+    }
+    this.dialogs.clear();
+    this.UI.unregisterAll();
+    this.prompt?.unregisterAll();
   }
 }

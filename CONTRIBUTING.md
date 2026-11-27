@@ -7,7 +7,7 @@ Thank you for your interest in contributing to the Zotero BabelDOC plugin! This 
 ### Prerequisites
 
 - Install a beta version of Zotero: https://www.zotero.org/support/beta_builds
-- [Node.js](https://nodejs.org/) (v14 or later recommended)
+- [Node.js](https://nodejs.org/) 22.13 or later
 - [Git](https://git-scm.com/)
 
 ### Setting Up the Development Environment
@@ -21,8 +21,8 @@ Thank you for your interest in contributing to the Zotero BabelDOC plugin! This 
 
 2. Copy the environment variable file. Modify the commands that starts your installation of the beta Zotero.
 
-   > Create a development profile (Optional)
-   > Start the beta Zotero with /path/to/zotero -p. Create a new profile and use it as your development profile. Do this only once.
+   > Leave `ZOTERO_PLUGIN_PROFILE_PATH` and `ZOTERO_PLUGIN_DATA_DIR` unset for `pnpm start`. Scaffold uses its private `.scaffold/profile` and `.scaffold/data` and loads the plugin at startup. Do not point this command at your ordinary profile or library.
+   > For a custom isolated profile, build a test XPI as described below, then install it from Zotero's plugin manager. Do not use a temporary install to take over a running engine.
 
    ```
     cp .env.example .env
@@ -33,14 +33,31 @@ Thank you for your interest in contributing to the Zotero BabelDOC plugin! This 
 
 3. Install dependencies with `pnpm install`.
 
-4. Start development with auto-reload:
+4. Start development:
    ```
    pnpm start
    ```
 
 ## Building and Testing
 
-- To build the plugin: `npm run build`
+- `pnpm build` produces the production XPI. For the test issuer and test PDF API, supply the test registration's export and run `pnpm build:dev`. This writes the unpacked extension to `dist/addon/`; it does **not** produce an XPI.
+- To make a test XPI on macOS or Linux, run this from the repository root. The archive starts at `manifest.json`, not at `addon/`. Use the resulting file only in an isolated test profile.
+
+  ```sh
+  pnpm build:dev && (cd dist/addon && zip -qr - .) > dist/immersive-translate-test.xpi
+  ```
+- Run deterministic protocol/transport/session/queue/SQLite fixtures with `pnpm test` on Node 22.13+ after the locked development dependencies are available. They exercise the actual pinned SDK and production modules with synthetic fault boundaries (SQLite fixtures use private temporary files); they do not prove Zotero host compatibility.
+- Bind `LIKE` and `NOT LIKE` patterns as query parameters, even for constants. Zotero rejects literal patterns before SQLite executes the query; a failure while checking the schema prevents the login engine from starting.
+- Builds require `ZOTERO_OIDC_EXPORT_JSON`: paste the bare nonsecret JSON from the registered/enabled Zotero native object's **Copy configuration** action in this environment's management page. Do not wrap it in `{Code,Data}`, include a secret, hand-create a client ID, or copy another product's registration.
+- The export must list exactly one registered redirect URI of the form `http://127.0.0.1/<path>` (for example, `http://127.0.0.1/imt-zotero/callback`). Do not add a port, credentials, a query, or a fragment. Use a nonempty, case-sensitive path without escapes, wildcards, repeated slashes, or `.`/`..` segments. Zotero adds a randomly assigned loopback port at sign-in and keeps the path exactly as registered. Existing registrations using `/imt-zotero-oidc/callback` still work when that path is in their export.
+- Production requires `ZOTERO_OIDC_ISSUER=https://auth.funstory.ai/oidc` and a management export for that issuer. A test issuer paired with its own matching export is still rejected in production mode.
+- The CI build and tagged release both read the nonsecret repository Actions variables `ZOTERO_OIDC_ISSUER` and `ZOTERO_OIDC_EXPORT_JSON`. Set them from the production registration before building; no fallback registration is bundled.
+- The SDK, browser, random loopback callback, LoginManager (including delayed saves), external SQLite and import lifecycle require separately authorized tests in an isolated Zotero profile/data directory. Never use ordinary profiles or real credentials in fixtures. Keep unsupported/unexecuted matrix entries explicitly unverified.
+- Membership requires the issuer's advertised `userinfo_endpoint` to reach UserCenter's enhanced `GET /oidc/userinfo` and the registered client to have membership enabled. Discovery and a successful sign-in alone do not establish either condition. In an authorized integration test, verify the account card for a known test membership without recording tokens or UserInfo bodies. Do not interpret a missing claim as a free account.
+- For verified UserInfo, `membership: { tier: "pro" | "max", expiresAt: null }` shows the badge without an expiry row or timer. Only a valid future UTC expiry schedules a refresh. Missing or malformed claims, and previously dated claims that expire locally, do not become paid memberships without dates.
+- Exercise UserInfo in the bootstrap script context, not only in Node's global scope: the pinned SDK reads `ReadableStream` before sending even a bodyless GET. Supply the constructor from the same host window as `fetch` and `Response`.
+- Test first install, replacement, disable/re-enable, full removal and cold startup in an isolated profile. First install and any replacement without a successful shutdown acknowledgement for that exact XPI transaction must wait for a full Zotero restart. No second installation is needed. Removal must preserve account and task data.
+- Authorization transactions last at most five minutes; refresh/revocation network operations have a 30-second cancellation budget and no automatic HTTP retry. Business replay remains limited to the exact Guard 401 contract.
 
 ## Submitting Contributions
 

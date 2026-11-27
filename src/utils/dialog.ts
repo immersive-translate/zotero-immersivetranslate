@@ -7,6 +7,7 @@ export function showDialog({
   title: string;
   message?: string;
 }) {
+  if (!addon.data.alive) return;
   new ztoolkit.Dialog(3, 4)
     .addCell(0, 0, {
       tag: "h2",

@@ -67,6 +67,10 @@
         word-wrap: break-word;
         user-select: none;
       }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
       .viewport {
         margin: 0 5px 0 5px;
         overflow-y: auto;
@@ -74,7 +78,8 @@
       .viewport-container {
         padding: 0;
         margin: 0;
-        height: calc(100% - 50px);
+        flex: 1;
+        min-height: 0;
         width: 100%;
         display: flex;
         flex-direction: row;
@@ -112,7 +117,15 @@
       <button id="feedback" data-l10n-id="feedback"></button>
       <button id="view-pdf" data-l10n-id="view-pdf"></button>
       <button id="retry" data-l10n-id="retry"></button>
+      <button id="abandon" data-l10n-id="abandon"></button>
       <button id="clearQueue" data-l10n-id="clearQueue"></button>
+    </div>
+    <div
+      class="footer-container"
+      style="justify-content: flex-start; padding: 0 10px 10px"
+      xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+    >
+      <button id="select-legacy" data-l10n-id="select-legacy"></button>
     </div>
   </body>
 </html>

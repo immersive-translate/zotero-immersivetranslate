@@ -2,9 +2,6 @@ startup-begin = 插件加载中
 startup-finish = 插件已就绪
 menuitem-translate = 使用沉浸式翻译(Ctrl/Cmd+Shift+B)
 menuView-tasks = 查看沉浸式翻译任务(Ctrl/Cmd+Shift+H)
-pref-test-success = 测试成功
-pref-test-failed = 测试失败
-pref-test-failed-description = 请检查授权码是否正确
 pref-shortcut-duplicate-error = 该快捷键已被另一个插件动作使用。插件快捷键不能重复。
 pref-shortcut-native-conflict-error = Shift+字母 是 Zotero 条目列表原生跳转功能，不能作为插件快捷键。
 pref-shortcut-conflict-guidance = 自定义快捷键可能与 Zotero 或系统快捷键冲突。插件不会因此阻止保存，但 Zotero 或系统可能会优先处理。
@@ -106,11 +103,56 @@ task-stage-CreateTask = 正在创建任务
 task-stage-downloading = 下载中
 task-stage-completed = 翻译完成
 
-task-retry-success = 重试任务已成功加入队列
-task-retry-tip = 只能重试失败的任务
-
 # Network and download related strings
 network-slow-title = 当前网络访问较慢
-network-slow-message = 若您身处中国大陆，可以联系客服迁移至沉浸式翻译极速版并生成授权码，以获得更稳定的 Zotero 插件体验。
+network-slow-message = 下载耗时较长，当前任务仍保留原 ID。请勿通过重新提交翻译来重试下载。
 network-slow-dont-remind = 不再提醒
-download-failed = 下载失败
+oidc-clear-confirm = 清空只隐藏列表并暂停尚未派发的任务。已开始任务仍可能提交、计费、下载或添加附件；不会取消远端或退款。继续？
+oidc-delivery-confirm = 上次添加结果附件的结果不明，重新获取可能重复添加附件。只取原结果，不重新创建翻译。继续？
+oidc-new-confirm = 重新发起是一个新任务。原服务端可能已接受旧任务，可能重复翻译、再次计费。继续选择本次翻译选项？
+oidc-legacy-select = 选择本次接回的旧条目编号（逗号分隔）。仅接已有任务 ID，不重新提交翻译。
+oidc-legacy-confirm = 可能再次添加旧任务的结果附件；只获取原结果，不重新提交翻译。确认接回本批？
+oidc-legacy-summary = 旧任务接回结果
+oidc-legacy-item-unidentified = 条目详情不可用
+oidc-legacy-adopted = { $source }：已接回
+oidc-legacy-already-adopted = { $source }：已接回或已结束
+oidc-legacy-failed =
+    { $code ->
+        [state_retry_required] { $source }：无法确认是否已保存到本地。请恢复存储访问后点击「重试」重新加载任务列表。如果列表里没有这条旧任务，再通过「接回选中的旧任务」选中它。没有提交新的翻译。
+       *[other] { $source }：失败（{ $code }）
+    }
+oidc-legacy-not-attempted = { $source }：未尝试（{ $code }）
+oidc-legacy-no-pdf-id = 没有原任务 ID
+oidc-task-delivered-pending = 附件已添加，本地记录尚未完成
+oidc-tag-failed = 附件已导入，但标签保存失败。
+oidc-open-failed = 附件已导入，但阅读器打开失败。
+oidc-temporary-cleanup-failed = 本次下载的临时副本未能删除。
+oidc-error = 操作已暂停：{ $code }。请先查看原任务，再决定如何重试。
+oidc-login-required = 请先在插件设置中登录。本次事件未加入待执行队列。
+oidc-submission-unknown = 提交结果不明，不会自动重新提交。手动新任务可能再次计费。
+oidc-delivery-unknown = 添加附件的结果不明。重取原结果前，需要确认可能重复添加附件。
+oidc-storage-error = 本地状态未能确认提交。请腾出空间或恢复访问权限后重试，不要删除状态库。
+oidc-file-configuration = 文件地址不是允许的 HTTPS 地址。原任务 ID 已保留；请先修正地址来源，再获取原结果。
+oidc-session-SigningIn = 等待浏览器登录
+oidc-session-CommittingSignIn = 正在完成登录（不可取消）…
+oidc-restart-required = 请完整退出 Zotero，重新打开后查看插件管理器。如果这个版本已安装并启用，就不需要重新安装。
+oidc-temporary-install-unverified = Zotero 无法确认临时安装前运行的是哪个版本。请在隔离的开发资料中通过 pnpm start 启动，或安装普通 XPI 文件。临时安装不会保留到下一次启动。
+oidc-session-Restoring = 正在检查已保存的登录…
+oidc-session-Ready = 已登录
+oidc-session-Disposed = 已停止
+oidc-account-restoring-tasks = 已登录，正在恢复翻译任务…
+oidc-account-cancelling = 正在取消登录…
+oidc-account-signing-out = 正在退出登录…
+oidc-account-error = 未能完成账号操作，请重试。
+oidc-account-sign-out-title = 退出 Zotero 插件账号？
+oidc-account-sign-out-message = 退出插件不会退出网站。如需换号，请先在国际站（immersivetranslate.com）切换账号，再回到插件重新登录。
+oidc-account-sign-out-confirm = 退出登录
+oidc-logout-not-persisted = 退出状态未完整保存。本进程已暂停，但重启可能再次尝试旧凭据。请恢复存储访问后重试退出。
+oidc-logout-residual = 已清除自动恢复指针，但凭据删除失败。下次不会自动恢复此登录，存储中仍可能留有凭据。
+oidc-logout-revocation = 本地已退出，远端撤销尚未确认；网站浏览器会话不会因此退出。
+oidc-forbidden = 当前账号或应用授权不允许访问，未刷新，也未退回 Key。
+oidc-unavailable = 认证依赖或配置不可用，反复刷新凭据无法解决。
+oidc-engine-unavailable = 本地引擎未能启动，翻译已暂停。请先处理提示中的配置或存储错误。
+oidc-abandon-confirm = 确认放弃选中的本地任务？本插件将停止跟进并移除本地任务记录，不会取消远端翻译或退款；结果不明的远端任务仍可能完成或计费。旧来源会保留去重事实，不能再次接回同一条目。
+oidc-abandon-list-recovery-title = 已放弃本地任务
+oidc-abandon-list-recovery-message = 所选任务已移除，但未能加载剩余任务。请恢复存储访问后点击「重试」重新加载列表，无需再次放弃该任务。

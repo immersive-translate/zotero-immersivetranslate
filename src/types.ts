@@ -11,6 +11,7 @@ export type Status =
 export type Stage = "queued" | "processing" | "success" | "failed";
 
 export type TranslationTaskData = {
+  localTaskId?: string;
   parentItemId?: number;
   parentItemTitle?: string;
   attachmentId: number;

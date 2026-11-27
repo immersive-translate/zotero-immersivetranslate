@@ -17,35 +17,48 @@ const ACTION_SHORTCUT_PREFS: Record<ShortcutAction, ShortcutPrefKey> = {
   showTaskManager: "shortcutTaskManager",
 };
 
-export function registerShortcuts() {
-  ztoolkit.Keyboard.register((ev, data) => {
-    if (data.type !== "keydown" || ev.repeat) {
-      return;
-    }
+export function onShortcutKeydown(ev: KeyboardEvent) {
+  if (!addon.data.alive || ev.repeat || !getPref("enableShortcuts")) return;
+  if (isEditableTarget(ev.target) || isBareShiftLetter(ev)) return;
 
-    if (!getPref("enableShortcuts")) {
-      return;
-    }
+  const pressedShortcut = getShortcutFromKeyboardEvent(ev);
+  if (!pressedShortcut) return;
+  const action = getPluginShortcutAction(pressedShortcut);
+  if (action) addon.hooks.onShortcuts(action);
+}
 
-    if (isEditableTarget(ev.target)) {
-      return;
+export function registerReaderShortcuts() {
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const connect = async (reader: _ZoteroTypes.ReaderInstance) => {
+    // The reader can finish initializing after a reload or disable. Do not
+    // touch dead frames or attach a listener for an inactive generation.
+    try { await reader._initPromise; }
+    catch { return; }
+    if (signal.aborted) return;
+    const outer = reader._iframeWindow;
+    if (!outer || Components.utils.isDeadWrapper(outer) || outer.closed) return;
+    const inner = (reader._internalReader as {
+      _primaryView?: { _iframeWindow?: Window };
+      _secondaryView?: { _iframeWindow?: Window };
+    } | undefined);
+    for (const win of [outer, inner?._primaryView?._iframeWindow, inner?._secondaryView?._iframeWindow]) {
+      if (win && !Components.utils.isDeadWrapper(win) && !win.closed) {
+        win.addEventListener("keydown", onShortcutKeydown, { signal });
+      }
     }
-
-    if (isBareShiftLetter(ev)) {
-      return;
-    }
-
-    const pressedShortcut = getShortcutFromKeyboardEvent(ev);
-    if (!pressedShortcut) {
-      return;
-    }
-
-    const action = getPluginShortcutAction(pressedShortcut);
-    if (!action) {
-      return;
-    }
-    addon.hooks.onShortcuts(action);
-  });
+  };
+  const onRenderToolbar: _ZoteroTypes.Reader.EventHandler<"renderToolbar"> = ({ reader }) => {
+    void connect(reader).catch(error => { if (!signal.aborted) Zotero.logError(error); });
+  };
+  Zotero.Reader.registerEventListener("renderToolbar", onRenderToolbar, addon.data.config.addonID);
+  for (const reader of Zotero.Reader._readers) {
+    void connect(reader).catch(error => { if (!signal.aborted) Zotero.logError(error); });
+  }
+  return () => {
+    listeners.abort();
+    Zotero.Reader.unregisterEventListener("renderToolbar", onRenderToolbar);
+  };
 }
 
 function isBareShiftLetter(ev: KeyboardEvent): boolean {

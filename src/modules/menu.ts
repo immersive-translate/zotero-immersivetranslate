@@ -2,7 +2,7 @@ import { UITool } from "zotero-plugin-toolkit";
 import { getString } from "../utils/locale";
 import { MENU_IDS, removeMenuElement } from "../utils/menu";
 
-export function registerMenu(doc: Document) {
+export function registerMenu(doc: Document, signal: AbortSignal) {
   removeMenuElement(doc, MENU_IDS.itemTranslate);
 
   const itemMenu = doc.getElementById("zotero-itemmenu");
@@ -24,13 +24,14 @@ export function registerMenu(doc: Document) {
       {
         type: "command",
         listener: () => addon.hooks.onTranslate(),
+        options: { signal },
       },
     ],
   });
   itemMenu.append(menuItem);
 }
 
-export function registerWindowMenu(doc: Document) {
+export function registerWindowMenu(doc: Document, signal: AbortSignal) {
   removeMenuElement(doc, MENU_IDS.viewSeparator);
   removeMenuElement(doc, MENU_IDS.viewTasks);
 
@@ -53,6 +54,7 @@ export function registerWindowMenu(doc: Document) {
       {
         type: "command",
         listener: () => addon.hooks.onViewTranslationTasks(),
+        options: { signal },
       },
     ],
   });

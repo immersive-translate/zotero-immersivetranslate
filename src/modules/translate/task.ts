@@ -1,10 +1,10 @@
-import { saveTranslationData } from "./persistence";
-import { showTaskManager, updateTaskInList } from "./task-manager";
+import { showTaskManager } from "./task-manager";
+import { engine, notifyOidcError, type OidcEngine } from "../oidc/engine";
+import type { RepeatSubmissionApproval } from "../oidc/task-queue";
+import type { Lease } from "../oidc/types";
 import type { TranslationTaskData } from "../../types";
 import { getPref } from "../../utils/prefs";
 import { showConfirmationDialog } from "./confirm-dialog";
-import { translatePDF } from "./translate";
-import { TranslationTaskMonitor } from "./task-monitor";
 import { getString } from "../../utils/locale";
 import { showDialog } from "../../utils/dialog";
 import { Language } from "../language/types";
@@ -12,62 +12,47 @@ import { report } from "../../utils/report";
 
 const ATTR_TAG = "BabelDOC_translated";
 
-/**
- * Check if attachment is already in the translation task list
- */
-export function isAttachmentInTaskList(attachmentId: number): boolean {
-  return !!addon.data.task.translationTaskList?.find(
-    (task) =>
-      task.attachmentId === attachmentId &&
-      task.status !== "success" &&
-      task.status !== "failed",
-  );
-}
-
 type ConfirmationArticleInfo = {
   count: number;
   title?: string;
   metadata?: string;
 };
 
-async function validateTranslationAuth(): Promise<boolean> {
-  const authkey = getPref("authkey");
-  if (!authkey) {
-    showDialog({
-      title: getString("pref-test-failed-description"),
-    });
-    return false;
-  }
-  const result = await addon.api.checkAuthKey({
-    apiKey: authkey,
-  });
-  if (!result) {
-    showDialog({
-      title: getString("pref-test-failed-description"),
-    });
-    return false;
-  }
-
-  return true;
-}
-
 export async function addTasksToQueue() {
-  if (!(await validateTranslationAuth())) {
-    return;
-  }
-
-  await addTasksToQueueFromTasks(await getTranslationTasks());
+  try {
+    const current = engine();
+    if (!current.requireReady()) return;
+    const lease = current.session.capture();
+    await addTasksToQueueFromTasks(current, await getTranslationTasks(current, lease), lease);
+  } catch (error) { notifyOidcError(error); }
 }
 
-export async function addTasksToQueueByIds(ids: number[]) {
-  if (!(await validateTranslationAuth())) {
-    return;
-  }
-
-  await addTasksToQueueFromTasks(await getTranslationTasksByIds(ids));
+export async function addTasksToQueueByIds(ids: number[], capturedLease?: Lease) {
+  try {
+    const current = engine();
+    if (capturedLease) current.session.assert(capturedLease);
+    if (!current.requireReady()) return;
+    const lease = capturedLease ?? current.session.capture();
+    await addTasksToQueueFromTasks(current, await getTranslationTasksByIds(ids, current, lease), lease);
+  } catch (error) { notifyOidcError(error); }
 }
 
-async function addTasksToQueueFromTasks(tasksToQueue: TranslationTaskData[]) {
+export async function retryNewTask(current: OidcEngine, id: string, lease: Lease, managerIsOpen: () => boolean) {
+  const attachmentId = current.queue.newSubmissionAttachment(id, lease);
+  await current.recoverTaskStorage(lease);
+  const stillSelected = () =>
+    managerIsOpen() && current.queue.newSubmissionAttachment(id, lease) === attachmentId;
+  if (!stillSelected()) return;
+  const tasks = await getTranslationTasksByIds([attachmentId], current, lease);
+  await addTasksToQueueFromTasks(current, tasks, lease, stillSelected, id);
+}
+
+async function addTasksToQueueFromTasks(
+  current: OidcEngine, tasksToQueue: TranslationTaskData[], lease: Lease, stillSelected?: () => boolean,
+  retryId?: string,
+) {
+  current.session.assert(lease);
+  if (stillSelected && !stillSelected()) return;
   if (tasksToQueue.length === 0) {
     ztoolkit.log("No valid PDF attachments found to add to the queue.");
     showDialog({
@@ -75,15 +60,40 @@ async function addTasksToQueueFromTasks(tasksToQueue: TranslationTaskData[]) {
     });
     return;
   }
+  let approvals: Map<number, RepeatSubmissionApproval> | undefined;
+  let filenames: string[] | undefined;
+  for (const task of tasksToQueue) {
+    if (approvals?.has(task.attachmentId)) continue;
+    const approval = current.queue.repeatSubmissionApproval(task.attachmentId, lease);
+    if (approval) {
+      (approvals ??= new Map()).set(task.attachmentId, approval);
+      (filenames ??= []).push(task.attachmentFilename);
+    }
+  }
+  const assertApprovals = () => {
+    for (const task of tasksToQueue) {
+      current.queue.assertRepeatSubmission(task.attachmentId, lease, approvals?.get(task.attachmentId));
+    }
+  };
+  if (filenames || retryId) {
+    const message = `${getString("oidc-new-confirm")}\n\n${filenames?.join("\n") ?? tasksToQueue[0].attachmentFilename}`;
+    if (!Zotero.getMainWindow()?.confirm(message)) return;
+    current.session.assert(lease);
+    if (stillSelected && !stillSelected()) return;
+    // Native confirm can reenter the queue before returning.
+    assertApprovals();
+  }
   const translateMode = getPref("translateMode");
   const translateModel = getPref("translateModel");
   const targetLanguage = getPref("targetLanguage") as Language;
   const confirmResult = await showConfirmationDialog(
     getConfirmationArticleInfo(tasksToQueue),
   );
-  if (confirmResult.action === "cancel") {
+  current.session.assert(lease);
+  if (confirmResult.action === "cancel" || (stillSelected && !stillSelected())) {
     return;
   }
+  assertApprovals();
 
   report("zotero_plugin_translate", [
     {
@@ -97,36 +107,26 @@ async function addTasksToQueueFromTasks(tasksToQueue: TranslationTaskData[]) {
       },
     },
   ]);
-  tasksToQueue.forEach((task) => {
-    task.translateMode = confirmResult.data?.translateMode || translateMode;
-    task.translateModel = confirmResult.data?.translateModel || translateModel;
-    task.targetLanguage = confirmResult.data?.targetLanguage || targetLanguage;
-  });
-  ztoolkit.log(`Adding ${tasksToQueue.length} translation tasks to the queue.`);
-  addon.data.task.translationGlobalQueue.push(...tasksToQueue); // Add new tasks
-
-  // Deep clone the tasks to translationTaskList for tracking
-  if (!addon.data.task.translationTaskList) {
-    addon.data.task.translationTaskList = [];
-  }
-  const clonedTasks = tasksToQueue.map((task) =>
-    JSON.parse(JSON.stringify(task)),
-  );
-  addon.data.task.translationTaskList.push(...clonedTasks);
-
-  // Save the updated queues
-  saveTranslationData();
-
-  startQueueProcessing();
+  await Promise.all(tasksToQueue.map(task => current.enqueue({
+    ...task,
+    translateMode: confirmResult.data?.translateMode || translateMode,
+    translateModel: confirmResult.data?.translateModel || translateModel,
+    targetLanguage: confirmResult.data?.targetLanguage || targetLanguage,
+  }, lease, retryId, approvals?.get(task.attachmentId))));
+  current.session.assert(lease);
+  if (!stillSelected) await showTaskManager();
 }
 
 // get translation tasks by specific attachment ids
 async function getTranslationTasksByIds(
   ids: number[],
+  current: OidcEngine,
+  lease: Lease,
 ): Promise<TranslationTaskData[]> {
   const tasks: TranslationTaskData[] = [];
 
   for (const id of ids) {
+    current.session.assert(lease);
     try {
       const item = Zotero.Items.get(id);
       if (!item) {
@@ -134,9 +134,10 @@ async function getTranslationTasksByIds(
         continue;
       }
 
-      const itemTasks = await processItemForTranslation(item);
+      const itemTasks = await processItemForTranslation(item, current, lease);
       tasks.push(...itemTasks);
     } catch (error) {
+      current.session.assert(lease);
       ztoolkit.log(`Error processing item with id ${id}:`, error);
       continue;
     }
@@ -147,15 +148,17 @@ async function getTranslationTasksByIds(
 }
 
 // get translation tasks from selected items
-async function getTranslationTasks(): Promise<TranslationTaskData[]> {
+async function getTranslationTasks(current: OidcEngine, lease: Lease): Promise<TranslationTaskData[]> {
   const selectedItems = Zotero.getActiveZoteroPane().getSelectedItems();
   const tasks: TranslationTaskData[] = [];
 
   for (const item of selectedItems) {
+    current.session.assert(lease);
     try {
-      const itemTasks = await processItemForTranslation(item);
+      const itemTasks = await processItemForTranslation(item, current, lease);
       tasks.push(...itemTasks);
     } catch (error) {
+      current.session.assert(lease);
       ztoolkit.log(`Error processing selected item ${item.id}:`, error);
       continue;
     }
@@ -198,6 +201,8 @@ function getConfirmationArticleInfo(
 // 处理单个条目，提取其中的PDF附件并创建翻译任务
 async function processItemForTranslation(
   item: Zotero.Item,
+  current: OidcEngine,
+  lease: Lease,
 ): Promise<TranslationTaskData[]> {
   const tasks: TranslationTaskData[] = [];
   let parentItem: Zotero.Item | null = null;
@@ -239,7 +244,7 @@ async function processItemForTranslation(
   }
 
   for (const attachment of attachmentsToProcess) {
-    const task = await createTranslationTask(attachment, parentItem);
+    const task = await createTranslationTask(attachment, parentItem, current, lease);
     if (task) {
       tasks.push(task);
     }
@@ -269,17 +274,15 @@ export function shouldSkipAttachment(attachment: Zotero.Item): boolean {
 async function createTranslationTask(
   attachment: Zotero.Item,
   parentItem: Zotero.Item | null,
+  current: OidcEngine,
+  lease: Lease,
 ): Promise<TranslationTaskData | null> {
   const attachmentId = attachment.id;
   const attachmentFilename =
     attachment.attachmentFilename || `Attachment ${attachmentId}`;
 
   // Check attachment is already in the translation task list?
-  const isInTaskList = isAttachmentInTaskList(attachmentId);
-  // TODO 检查是否是已成功的翻译任务，给予提示
-  // 1. 在 tasklist 中，并且状态是成功
-  // 2. 有同名称的带 babeldoc tag 的翻译结果附件
-  if (isInTaskList) {
+  if (current.queue.hasActiveAttachment(attachmentId, lease)) {
     ztoolkit.log(
       `Attachment ${attachmentId} (${attachmentFilename}) is already in the translation task list, skipping.`,
     );
@@ -289,6 +292,7 @@ async function createTranslationTask(
 
   // Proceed only if not deduplicated
   const exists = await attachment.fileExists();
+  current.session.assert(lease);
   if (!exists) {
     ztoolkit.log(
       `Attachment file does not exist for ${attachmentId}, skipping.`,
@@ -297,6 +301,7 @@ async function createTranslationTask(
   }
 
   const filePath = await attachment.getFilePathAsync();
+  current.session.assert(lease);
   if (!filePath || !attachmentFilename) {
     ztoolkit.log(
       `Could not get path or valid filename for attachment ${attachmentId}, skipping.`,
@@ -323,76 +328,3 @@ async function createTranslationTask(
   };
 }
 
-export async function startQueueProcessing() {
-  if (
-    addon.data.task.isQueueProcessing ||
-    addon.data.task.translationGlobalQueue.length === 0
-  ) {
-    return; // Already running or queue empty
-  }
-  showTaskManager();
-  addon.data.task.isQueueProcessing = true;
-  ztoolkit.log("Starting queue processing loop.");
-  // Use Zotero.Promise.delay(0).then() to avoid deep recursion and yield
-  Zotero.Promise.delay(0).then(processNextItem);
-}
-
-async function processNextItem() {
-  if (addon.data.task.translationGlobalQueue.length === 0) {
-    addon.data.task.isQueueProcessing = false;
-    ztoolkit.log("Translation queue empty. Stopping processing loop.");
-    saveTranslationData(); // Save the empty queue state
-    return;
-  }
-
-  // Rename queueItem to taskData for clarity
-  const taskData = addon.data.task.translationGlobalQueue.shift();
-
-  // Save queue state after removing an item
-  saveTranslationData();
-
-  if (!taskData) {
-    Zotero.Promise.delay(0).then(processNextItem);
-    return;
-  }
-
-  // Get the parent item using parentItemId from taskData
-  const parentItem = taskData.parentItemId
-    ? Zotero.Items.get(taskData.parentItemId)
-    : undefined;
-
-  ztoolkit.log(
-    `Processing task for attachment: ${taskData.attachmentFilename} (Parent: ${taskData.parentItemTitle}, ID: ${taskData.parentItemId})`,
-  );
-
-  try {
-    // 如果任务已经有pdfId，说明是程序重启后恢复的任务，并且已经创建了翻译任务
-    if (taskData.pdfId) {
-      ztoolkit.log(
-        `恢复已有pdfId(${taskData.pdfId})的任务: ${taskData.attachmentFilename}，直接进入监控阶段`,
-      );
-      updateTaskInList(taskData.attachmentId, {
-        status: "translating",
-      });
-      // 直接启动监控任务
-      TranslationTaskMonitor.addTask(taskData.pdfId, taskData, parentItem);
-    } else {
-      // 常规流程 - 从上传开始
-      await translatePDF(taskData, parentItem);
-      ztoolkit.log(
-        `Initiated processing for: ${taskData.attachmentFilename}. Moving to next queue item.`,
-      );
-    }
-  } catch (error: any) {
-    ztoolkit.log(
-      `ERROR: Failed to initiate translation for ${taskData.attachmentFilename}:`,
-      error.message || error,
-    );
-    updateTaskInList(taskData.attachmentId, {
-      status: "failed",
-      error: error.message || error,
-    });
-  } finally {
-    Zotero.Promise.delay(0).then(processNextItem);
-  }
-}

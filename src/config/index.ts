@@ -54,36 +54,6 @@ export const translateModels = [
   },
 ];
 
-export const translateModels_CN = [
-  {
-    label: "translateModel-kimi-qwen",
-    value: "kimi+qwen",
-  },
-  {
-    label: "translateModel-kimi-deepseek",
-    value: "kimi+deepseek",
-  },
-  {
-    label: "translateModel-qwen",
-    value: "qwen-1",
-  },
-  {
-    label: "translateModel-deepseek",
-    value: "deepseek",
-  },
-  {
-    label: "translateModel-doubao",
-    value: "doubao",
-  },
-  {
-    label: "translateModel-glm-4-plus",
-    value: "glm-paid-1",
-  },
-  {
-    label: "translateModel-glm-4-flash",
-    value: "glm-free-1",
-  },
-];
 
 export const ocrWorkaroundOptions = [
   {

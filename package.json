@@ -1,7 +1,7 @@
 {
   "name": "zotero-immersivetranslate",
   "type": "module",
-  "version": "0.0.24",
+  "version": "0.0.33",
   "description": "Zotero BabelDOC plugin, for Immersive Translate Pro members.",
   "keywords": [
     "zotero",
@@ -35,10 +35,11 @@
     "lint:check": "prettier --check . && eslint .",
     "lint:fix": "prettier --write . && eslint . --fix",
     "release": "zotero-plugin release",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/oidc*.test.mjs",
     "update-deps": "npm update --save"
   },
   "dependencies": {
+    "oauth4webapi": "3.8.8",
     "zotero-plugin-toolkit": "5.1.2"
   },
   "devDependencies": {

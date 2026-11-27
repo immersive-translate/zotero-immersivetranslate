@@ -20,17 +20,13 @@ class Addon {
     locale?: {
       current: any;
     };
-    prefs?: {
-      window: Window;
-    };
+    prefsWindows: Map<Window, { pane: Element; listeners: AbortController }>;
     dialog?: DialogHelper;
     task: {
       data?: LargePrefHelper;
       window?: Window;
       tableHelper?: VirtualizedTableHelper;
-      translationGlobalQueue: TranslationTaskData[];
       translationTaskList: TranslationTaskData[];
-      isQueueProcessing: boolean;
     };
   };
   // Lifecycle hooks
@@ -44,12 +40,11 @@ class Addon {
       config,
       env: __env__,
       ztoolkit: createZToolkit(),
+      prefsWindows: new Map(),
       task: {
         window: undefined,
         tableHelper: undefined,
-        translationGlobalQueue: [],
         translationTaskList: [],
-        isQueueProcessing: false,
       },
     };
     this.hooks = hooks;

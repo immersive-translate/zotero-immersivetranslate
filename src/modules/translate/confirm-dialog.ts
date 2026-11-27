@@ -1,12 +1,10 @@
 import {
   translateModels,
-  translateModels_CN,
   translateModes,
 } from "../../config";
 import { getString } from "../../utils/locale";
 import { getPref, setPref } from "../../utils/prefs";
 import { getLanguageOptions } from "../language";
-import { checkIsCN } from "../../utils/cn";
 import type { Language } from "../language/types";
 
 export type ConfirmationArticleInfo = {
@@ -30,8 +28,7 @@ export async function showConfirmationDialog(
     translateMode: getPref("translateMode"),
     translateModel: getPref("translateModel"),
   };
-  const isCN = checkIsCN();
-  const real_translateModels = isCN ? translateModels_CN : translateModels;
+  const real_translateModels = translateModels;
 
   const articleTitle =
     articleInfo?.title || getString("confirm-article-unknown");

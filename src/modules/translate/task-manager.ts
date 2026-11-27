@@ -1,36 +1,74 @@
 import { isWindowAlive } from "../../utils/window";
 import { config } from "../../../package.json";
 import { getString } from "../../utils/locale";
-import { saveTranslationData } from "./persistence";
-import { Status, TranslationTaskData } from "../../types";
+import { engine, notifyOidcError } from "../oidc/engine";
 import { getTranslateModeLabel, getTranslateModelLabel } from "../../config";
 import { Language } from "../language/types";
 import { getLanguageName } from "../language";
 import { showDialog } from "../../utils/dialog";
-import { startQueueProcessing } from "./task";
+import { retryNewTask } from "./task";
 import { APP_SITE_URL, TEST_APP_SITE_URL } from "../../utils/const";
+import { selectLegacyBatch } from "./persistence";
+import type { TranslationTaskData } from "../../types";
+import type { Lease } from "../oidc/types";
+
+// The table selection is by row index. Resolve it against the same snapshot used to render the row.
+let renderedRows: TranslationTaskData[] = [];
+let renderedLease: Lease | undefined;
+
+export function closeTaskManager() {
+  const { task } = addon.data;
+  const win = task.window;
+  task.window = undefined;
+  task.tableHelper = undefined;
+  renderedRows = [];
+  renderedLease = undefined;
+  if (win && isWindowAlive(win)) win.close();
+}
+
+function isCurrentManager(win: Window) {
+  return addon.data.alive === true && addon.data.task.window === win && !!isWindowAlive(win);
+}
 
 /**
  * 显示翻译任务列表的弹窗
  */
 export async function showTaskManager() {
-  // 创建对话框
-  if (isWindowAlive(addon.data.task.window)) {
-    addon.data.task.window?.focus();
-    refresh();
+  if (!addon.data.alive) return;
+  const { task } = addon.data;
+  const existing = task.window;
+  if (existing && isWindowAlive(existing)) {
+    existing.focus();
+    refresh(existing);
   } else {
+    const mainWindow = Zotero.getMainWindow();
+    if (!mainWindow) return;
     const windowArgs = {
       _initPromise: Zotero.Promise.defer(),
     };
-    const win = Zotero.getMainWindow().openDialog(
+    const win = mainWindow.openDialog(
       `chrome://${config.addonRef}/content/taskManager.xhtml`,
       `${config.addonRef}-taskManager`,
       `chrome,centerscreen,resizable,status,dialog=no`,
       windowArgs,
     )!;
+    task.window = win;
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    win.addEventListener("unload", () => {
+      listeners.abort();
+      if (task.window === win) {
+        task.window = undefined;
+        task.tableHelper = undefined;
+        renderedRows = [];
+        renderedLease = undefined;
+      }
+      windowArgs._initPromise.resolve();
+    }, { once: true });
     await windowArgs._initPromise.promise;
-    addon.data.task.window = win;
-    addon.data.task.tableHelper = new ztoolkit.VirtualizedTable(win!)
+    if (!isCurrentManager(win)) return;
+    captureRows();
+    task.tableHelper = new ztoolkit.VirtualizedTable(win)
       .setContainerId("table-container")
       .setProp({
         id: "manager-table",
@@ -97,9 +135,10 @@ export async function showTaskManager() {
         staticColumns: false,
         disableFontSizeScaling: true,
       })
-      .setProp("getRowCount", () => addon.data.task.translationTaskList.length)
-      .setProp("getRowData", (index) => {
-        const task = addon.data.task.translationTaskList[index];
+      .setProp("getRowCount", () => renderedRows.length)
+      .setProp("getRowData", (index): Record<string, string> => {
+        const task = renderedRows[index];
+        if (!task) return {};
         return {
           status: getStatusText(task.status),
           progress: `${task.progress || "0"}%`,
@@ -117,9 +156,9 @@ export async function showTaskManager() {
         };
       })
       .setProp("onActivate", () => {
-        const tasks = getSelectedTasks();
-        if (tasks.length > 0) {
-          const task = tasks[0];
+        if (!isCurrentManager(win)) return false;
+        const task = selectedTask(win)?.task;
+        if (task) {
           if (task.pdfId) {
             new ztoolkit.Clipboard().addText(task.pdfId, "text/unicode").copy();
             showDialog({
@@ -132,7 +171,7 @@ export async function showTaskManager() {
       .setProp(
         "getRowString",
         (index) =>
-          addon.data.task.translationTaskList[index].parentItemTitle || "",
+          renderedRows[index]?.parentItemTitle || "",
       )
       .render();
     const refreshButton = win.document.querySelector(
@@ -156,16 +195,50 @@ export async function showTaskManager() {
     const clearButton = win.document.querySelector(
       "#clearQueue",
     ) as HTMLButtonElement;
-    clearButton.addEventListener("click", (ev) => {
-      addon.data.task.translationGlobalQueue = [];
-      addon.data.task.translationTaskList = [];
-      saveTranslationData();
-      refresh();
-    });
-    viewPdfButton.addEventListener("click", (ev) => {
-      const tasks = getSelectedTasks();
-      if (tasks.length > 0) {
-        const task = tasks[0];
+    const abandonButton = win.document.querySelector("#abandon") as HTMLButtonElement;
+    const selectLegacyButton = win.document.querySelector(
+      "#select-legacy",
+    ) as HTMLButtonElement;
+    selectLegacyButton.addEventListener("click", async () => {
+      if (!isCurrentManager(win)) return;
+      await selectLegacyBatch(win, () => isCurrentManager(win));
+      refresh(win);
+    }, { signal });
+    abandonButton.addEventListener("click", async () => {
+      if (!isCurrentManager(win)) return;
+      const selected = selectedTask(win);
+      if (!selected) { showDialog({ title: getString("task-select-tip") }); return; }
+      try {
+        const { current, id, lease } = selected;
+        const result = await current.queue.abandon(id, () =>
+          win.confirm(getString("oidc-abandon-confirm")) && isCurrentManager(win), lease);
+        current.session.assert(lease);
+        if (!isCurrentManager(win)) return;
+        refresh(win);
+        if (result === "list-recovery-failed") showDialog({
+          title: getString("oidc-abandon-list-recovery-title"),
+          message: getString("oidc-abandon-list-recovery-message"),
+        });
+      } catch (error) { if (isCurrentManager(win)) notifyOidcError(error); }
+    }, { signal });
+    clearButton.addEventListener("click", async () => {
+      const lease = renderedLease;
+      if (!lease || !isCurrentManager(win)) return;
+      try {
+        const current = engine();
+        current.session.assert(lease);
+        const visibleIds = new Set<string>();
+        for (const row of renderedRows) if (row.localTaskId) visibleIds.add(row.localTaskId);
+        if (!visibleIds.size) return;
+        await current.queue.clear(lease, () =>
+          win.confirm(getString("oidc-clear-confirm")) && isCurrentManager(win), visibleIds);
+        refresh(win);
+      } catch (error) { if (isCurrentManager(win)) notifyOidcError(error); }
+    }, { signal });
+    viewPdfButton.addEventListener("click", () => {
+      if (!isCurrentManager(win)) return;
+      const task = selectedTask(win)?.task;
+      if (task) {
         if (task.resultAttachmentId) {
           const resultAttachment = Zotero.Items.get(task.resultAttachmentId);
           if (resultAttachment) {
@@ -181,49 +254,37 @@ export async function showTaskManager() {
           title: getString("task-select-tip"),
         });
       }
-    });
-
-    retryButton.addEventListener("click", (ev) => {
-      const tasks = getSelectedTasks();
-      if (tasks.length > 0) {
-        const task = tasks[0];
-        if (task.status === "failed") {
-          // Update task status to queued
-          updateTaskInList(task.attachmentId, {
-            error: "",
-          });
-
-          // Add back to the global queue if not already there
-          if (
-            !addon.data.task.translationGlobalQueue.some(
-              (t) => t.attachmentId === task.attachmentId,
-            )
-          ) {
-            addon.data.task.translationGlobalQueue.unshift(task);
+    }, { signal });
+    retryButton.addEventListener("click", async () => {
+      if (!isCurrentManager(win)) return;
+      try {
+        const selected = selectedTask(win);
+        if (selected) {
+          const { task, id, lease, current } = selected;
+          if (task.pdfId) {
+            await current.queue.resume(id, () =>
+              win.confirm(getString("oidc-delivery-confirm")) && isCurrentManager(win), lease);
+          } else {
+            await retryNewTask(current, id, lease, () => isCurrentManager(win));
           }
-
-          startQueueProcessing();
-          refresh();
-
-          showDialog({
-            title: getString("task-retry-success"),
-          });
         } else {
-          showDialog({
-            title: getString("task-retry-tip"),
-          });
+          // A failed load deliberately leaves no task to select; this retries storage, not translation.
+          const lease = renderedLease;
+          if (!lease) { showDialog({ title: getString("task-select-tip") }); return; }
+          const current = engine();
+          current.session.assert(lease);
+          if (!current.queue.storageRecoveryNeeded) { showDialog({ title: getString("task-select-tip") }); return; }
+          await current.recoverTaskStorage(lease);
         }
-      } else {
-        showDialog({
-          title: getString("task-select-tip"),
-        });
+        refresh(win);
+      } catch (error) {
+        if (isCurrentManager(win)) { refresh(win); notifyOidcError(error); }
       }
-    });
-
-    feedbackButton.addEventListener("click", (ev) => {
-      const tasks = getSelectedTasks();
-      if (tasks.length > 0) {
-        const task = tasks[0];
+    }, { signal });
+    feedbackButton.addEventListener("click", () => {
+      if (!isCurrentManager(win)) return;
+      const task = selectedTask(win)?.task;
+      if (task) {
         if (task.pdfId && task.status !== "translating") {
           const APP_URL =
             addon.data.env === "development" ? TEST_APP_SITE_URL : APP_SITE_URL;
@@ -238,15 +299,13 @@ export async function showTaskManager() {
           title: getString("task-select-tip"),
         });
       }
-    });
+    }, { signal });
 
-    refreshButton.addEventListener("click", (ev) => {
-      refresh();
-    });
-    copyPdfIdButton.addEventListener("click", (ev) => {
-      const tasks = getSelectedTasks();
-      if (tasks.length > 0) {
-        const task = tasks[0];
+    refreshButton.addEventListener("click", () => refresh(win), { signal });
+    copyPdfIdButton.addEventListener("click", () => {
+      if (!isCurrentManager(win)) return;
+      const task = selectedTask(win)?.task;
+      if (task) {
         if (task.pdfId) {
           new ztoolkit.Clipboard().addText(task.pdfId, "text/unicode").copy();
           showDialog({
@@ -258,139 +317,62 @@ export async function showTaskManager() {
           title: getString("task-select-tip"),
         });
       }
-    });
-    cancelButton.addEventListener("click", (ev) => {
-      const tasks = getSelectedTasks();
-      if (tasks.length > 0) {
-        const task = tasks[0];
-        if (task.status === "queued") {
-          cancelTask(task);
-          refresh();
-          showDialog({
-            title: getString("task-cancel-success"),
-          });
-        } else {
-          showDialog({
-            title: getString("task-cancel-tip"),
-          });
-        }
-      } else {
-        showDialog({
-          title: getString("task-select-tip"),
-        });
-      }
-    });
-    createWindowBoundInterval(
-      () => {
-        refresh();
-      },
-      500,
-      win,
-    );
+    }, { signal });
+    cancelButton.addEventListener("click", async () => {
+      if (!isCurrentManager(win)) return;
+      const selected = selectedTask(win);
+      if (!selected) { showDialog({ title: getString("task-select-tip") }); return; }
+      try {
+        const { current, id, lease } = selected;
+        const cancelled = await current.queue.cancel(id, lease);
+        current.session.assert(lease);
+        if (!isCurrentManager(win)) return;
+        showDialog({ title: getString(cancelled ? "task-cancel-success" : "task-cancel-tip") });
+        refresh(win);
+      } catch (error) { if (isCurrentManager(win)) notifyOidcError(error); }
+    }, { signal });
+    win.setInterval(() => refresh(win), 500);
   }
 }
 
-async function updateTable() {
-  const keys =
-    addon.data.task.tableHelper?.treeInstance.selection.selected?.keys() || [];
-  let id = undefined;
-  for (const key of keys) {
-    id = key;
+function refresh(win: Window) {
+  if (!isCurrentManager(win)) return;
+  const table = addon.data.task.tableHelper;
+  if (!table?.treeInstance) return;
+  const selected = selectedTask(win);
+  captureRows();
+  const index = selected ? renderedRows.findIndex(task => task.localTaskId === selected.id) : -1;
+  table.render(index >= 0 ? index : undefined);
+}
+
+
+function captureRows() {
+  try {
+    const current = engine();
+    renderedLease = current.session.capture();
+    renderedRows = current.queue.restoring ? [] : addon.data.task.translationTaskList;
+  } catch {
+    renderedLease = undefined;
+    renderedRows = [];
   }
-  return new Promise<void>((resolve) => {
-    addon.data.task.tableHelper?.render(id, (_: any) => {
-      resolve();
-    });
-  });
 }
 
-async function refresh() {
-  await updateTable();
+function selectedTask(win: Window) {
+  if (!isCurrentManager(win) || !renderedLease) return;
+  const selected = addon.data.task.tableHelper?.treeInstance?.selection.selected;
+  const index = selected?.keys().next().value;
+  if (index === undefined) return;
+  const id = renderedRows[index]?.localTaskId;
+  if (!id) return;
+  try {
+    const current = engine();
+    if (current.queue.restoring) return;
+    current.session.assert(renderedLease);
+    const task = addon.data.task.translationTaskList.find(row => row.localTaskId === id);
+    if (task) return { task, id, current, lease: current.session.capture() };
+  } catch { /* A selection in an expired projection cannot authorize an action. */ }
 }
 
-// Helper function to update a task in the translationTaskList
-export function updateTaskInList(
-  attachmentId: number,
-  updates: {
-    status?: Status;
-    stage?: string;
-    pdfId?: string;
-    progress?: number;
-    resultAttachmentId?: number;
-    error?: string;
-  },
-) {
-  if (!addon.data.task.translationTaskList) return;
-
-  // Find the task from the end of the array (most recent task) - simple approach
-  let taskIndex = -1;
-  for (let i = addon.data.task.translationTaskList.length - 1; i >= 0; i--) {
-    if (addon.data.task.translationTaskList[i].attachmentId === attachmentId) {
-      taskIndex = i;
-      break;
-    }
-  }
-
-  if (taskIndex !== -1) {
-    addon.data.task.translationTaskList[taskIndex] = {
-      ...addon.data.task.translationTaskList[taskIndex],
-      ...updates,
-    };
-  }
-
-  // Call saveTranslationData after updating the task list
-  saveTranslationData();
-}
-
-function getSelectedTasks() {
-  const keys =
-    addon.data.task.tableHelper?.treeInstance.selection.selected?.keys() || [];
-  const datas = [];
-  for (const key of keys) {
-    const data = addon.data.task.translationTaskList[key];
-    datas.push(data);
-  }
-  return datas;
-}
-
-function cancelTask(task: TranslationTaskData) {
-  updateTaskInList(task.attachmentId, {
-    status: "canceled",
-  });
-  addon.data.task.translationGlobalQueue.splice(
-    addon.data.task.translationGlobalQueue.findIndex(
-      (t) => t.attachmentId === task.attachmentId,
-    ),
-    1,
-  );
-  saveTranslationData();
-}
-
-/**
- * Creates a recurring interval that automatically cleans up when the window is closed
- * @param callback Function to execute at each interval
- * @param delay Time in milliseconds between executions
- * @param window Window to attach the interval to
- * @returns Interval ID that can be used with clearInterval if needed
- */
-export function createWindowBoundInterval(
-  callback: () => void,
-  delay: number,
-  window: Window,
-): ReturnType<typeof setInterval> {
-  const intervalId = setInterval(callback, delay);
-
-  // Add unload listener to clean up the interval when the window closes
-  window.addEventListener(
-    "unload",
-    () => {
-      clearInterval(intervalId);
-    },
-    { once: true },
-  );
-
-  return intervalId;
-}
 
 function getStatusText(status?: string) {
   const statusMap: Record<string, string> = {
@@ -414,6 +396,7 @@ function getStageText(stage?: string) {
     uploading: getString("task-stage-uploading"),
     downloading: getString("task-stage-downloading"),
     completed: getString("task-stage-completed"),
+    deliveredPendingFinish: getString("oidc-task-delivered-pending"),
     "Parse PDF and Create Intermediate Representation": getString(
       "task-stage-parse-pdf",
     ),

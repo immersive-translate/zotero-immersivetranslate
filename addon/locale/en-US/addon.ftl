@@ -2,9 +2,6 @@ startup-begin = Addon is loading
 startup-finish = Addon is ready
 menuitem-translate = Translate with ImmersiveTranslate(Ctrl/Cmd+Shift+B)
 menuView-tasks = View Immersive translate tasks(Ctrl/Cmd+Shift+H)
-pref-test-success = Test successfully
-pref-test-failed = Test failed
-pref-test-failed-description = Please check your authkey
 pref-shortcut-duplicate-error = This shortcut is already used by another plugin action. Plugin shortcuts must be unique.
 pref-shortcut-native-conflict-error = Shift+letter is reserved by Zotero item-list navigation and cannot be used as a plugin shortcut.
 pref-shortcut-conflict-guidance = Custom shortcuts may conflict with Zotero or system shortcuts. Conflicting values are allowed, but Zotero or the system may handle them first.
@@ -105,11 +102,56 @@ task-stage-CreateTask = Creating task
 task-stage-downloading = Downloading
 task-stage-completed = Translate completed
 
-task-retry-success = Task retry queued successfully
-task-retry-tip = Only failed tasks can be retried
-
 # Network and download related strings
 network-slow-title = Slow Network Access
-network-slow-message = If you are in mainland China, you can contact customer service to migrate to Immersive Translate Speed Edition and generate an authorization code for a more stable Zotero plugin experience.
+network-slow-message = Download is taking longer than expected. The current task keeps its original ID. Do not submit another translation to retry downloading.
 network-slow-dont-remind = Don't remind again
-download-failed = Download failed
+oidc-clear-confirm = Clearing hides the list and pauses undispatched tasks. Started tasks may still submit, incur charges, download or add attachments. It does not cancel remote work or refund charges. Continue?
+oidc-delivery-confirm = The previous attachment import is uncertain. Fetching the original result again may add duplicate attachments. It will not create another translation. Continue?
+oidc-new-confirm = This is a new task. The server may already have accepted the previous one, so this may translate and charge again. Continue to translation options?
+oidc-legacy-select = Select the old item numbers for this batch, separated by commas. Only existing task IDs will be recovered; no translation will be created.
+oidc-legacy-confirm = This batch may add old result attachments again. Only original results will be fetched; no translation will be submitted. Continue?
+oidc-legacy-summary = Old task recovery results
+oidc-legacy-item-unidentified = Details unavailable
+oidc-legacy-adopted = { $source }: Recovered
+oidc-legacy-already-adopted = { $source }: Already recovered or closed
+oidc-legacy-failed =
+    { $code ->
+        [state_retry_required] { $source }: Saving locally could not be confirmed. Restore storage access, then click Retry to reload the task list. If the old task is not listed, select it again under Reconnect Selected Legacy Tasks. No new translation was submitted.
+       *[other] { $source }: Failed ({ $code })
+    }
+oidc-legacy-not-attempted = { $source }: Not attempted ({ $code })
+oidc-legacy-no-pdf-id = No original task ID
+oidc-task-delivered-pending = Attachments added; local completion pending
+oidc-tag-failed = Attachment imported, but saving its tag failed.
+oidc-open-failed = Attachment imported, but opening the reader failed.
+oidc-temporary-cleanup-failed = The temporary copy of the downloaded PDF could not be deleted.
+oidc-error = Operation paused: { $code }. Review the task before retrying.
+oidc-login-required = Sign in from plugin settings first. This event has not been queued.
+oidc-submission-unknown = Submission outcome unknown. Do not automatically resubmit; a new task may charge again.
+oidc-delivery-unknown = Attachment import outcome unknown. Confirm possible duplicates before fetching the original result again.
+oidc-storage-error = Local state could not be committed. Free disk space or restore access, then retry. Do not delete the state database.
+oidc-file-configuration = The file URL is not an allowed HTTPS address. The original task ID is retained. Correct the address source before fetching the original result again.
+oidc-session-SigningIn = Waiting for browser sign-in
+oidc-session-CommittingSignIn = Finishing sign-in (cannot cancel)…
+oidc-restart-required = Quit Zotero completely and reopen it, then check the plugin manager. If this version is installed and enabled, you do not need to install it again.
+oidc-temporary-install-unverified = Zotero cannot verify which version was loaded before this temporary install. Use the isolated development profile with pnpm start, or install a regular XPI. Temporary installs do not survive a restart.
+oidc-session-Restoring = Checking saved sign-in…
+oidc-session-Ready = Signed in
+oidc-session-Disposed = Stopped
+oidc-account-restoring-tasks = Signed in. Restoring translation tasks…
+oidc-account-cancelling = Cancelling sign-in…
+oidc-account-signing-out = Signing out…
+oidc-account-error = The account action could not be completed. Try again.
+oidc-account-sign-out-title = Sign out of the Zotero plugin?
+oidc-account-sign-out-message = Signing out here does not sign you out of the website. To use a different account, switch accounts on the international website (immersivetranslate.com) before signing in here again.
+oidc-account-sign-out-confirm = Sign out
+oidc-logout-not-persisted = Sign-out was not fully saved. This process is paused, but a restart may try the old credential again. Restore storage access and retry sign-out.
+oidc-logout-residual = The recovery pointer was cleared, but removing the credential failed. Automatic recovery is disabled; residual stored data may remain.
+oidc-logout-revocation = Signed out locally; remote revocation was not confirmed. This does not sign out of the website.
+oidc-forbidden = This account or application grant is not allowed. No refresh or Key fallback was attempted.
+oidc-unavailable = Authentication dependencies or configuration are unavailable. Refreshing repeatedly will not resolve this.
+oidc-engine-unavailable = Translation is paused because the local engine could not start. Check the reported configuration or storage error.
+oidc-abandon-confirm = Abandon the selected local task? Local tracking will stop and its task details will be removed. This does not cancel remote translation or refund charges; uncertain remote work may still complete or incur charges. An old source keeps its deduplication record and cannot be adopted again.
+oidc-abandon-list-recovery-title = Local task abandoned
+oidc-abandon-list-recovery-message = The selected task was removed, but the remaining tasks could not be loaded. Restore storage access and click Retry to reload the list. You do not need to abandon the task again.

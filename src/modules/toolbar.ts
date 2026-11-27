@@ -1,14 +1,20 @@
 import { UITool } from "zotero-plugin-toolkit";
 import { getString } from "../utils/locale";
-import { showTaskManager } from "./translate/task-manager";
 
-export function registerToolbar() {
+const toolbarID = "zotero-tb-imt";
+
+export function removeToolbar(doc: Document) {
+  doc.getElementById(toolbarID)?.remove();
+}
+
+export function registerToolbar(doc: Document, signal: AbortSignal) {
+  removeToolbar(doc);
+  const toolbarNode = doc.getElementById("zotero-tb-note-add");
+  if (!toolbarNode) return;
   const ui = new UITool();
-  const document = ztoolkit.getGlobal("document");
   const toolbarIcon = `chrome://${addon.data.config.addonRef}/content/icons/icon.svg`;
-  const ariaBtn = ui.createElement(document, "toolbarbutton", {
-    id: "zotero-tb-imt",
-    removeIfExists: true,
+  const ariaBtn = ui.createElement(doc, "toolbarbutton", {
+    id: toolbarID,
     attributes: {
       class: "zotero-tb-button",
       tooltiptext: getString("menuView-tasks"),
@@ -17,14 +23,10 @@ export function registerToolbar() {
     listeners: [
       {
         type: "click",
-        listener: () => {
-          showTaskManager();
-        },
+        listener: () => addon.hooks.onViewTranslationTasks(),
+        options: { signal },
       },
     ],
   });
-  const toolbarNode = document.getElementById("zotero-tb-note-add");
-  if (toolbarNode) {
-    toolbarNode.after(ariaBtn);
-  }
+  toolbarNode.after(ariaBtn);
 }

@@ -1,12 +1,13 @@
-import { request } from "../api/request";
+async function sendReport(url: string, body: string): Promise<void> {
+  try { await fetch(url, { method: "POST", body, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }); }
+  catch { ztoolkit.log("analytics_unavailable"); }
+}
 import { getInstallInfo } from "./fake_user";
 import {
   getGMurls,
   SELF_SERVICE_COLLECT_URL,
-  SELF_SERVICE_COLLECT_URL_CN,
 } from "./const";
 import { version } from "../../package.json";
-import { checkIsCN } from "./cn";
 
 export interface EventInterface {
   name: string;
@@ -23,17 +24,11 @@ export async function report(key: string, events: EventInterface[]) {
     });
 
     urls.forEach(async (url) => {
-      await request({
-        responseType: "text",
-        url: url,
-        method: "POST",
-        fullFillOnError: true,
-        body: JSON.stringify({
-          client_id: fakeUserId,
-          user_id: fakeUserId,
-          events: formattedEvents,
-        }),
-      });
+      await sendReport(url, JSON.stringify({
+        client_id: fakeUserId,
+        user_id: fakeUserId,
+        events: formattedEvents,
+      }));
     });
 
     reportToSelfService(fakeUserId, formattedEvents);
@@ -52,22 +47,11 @@ function reportToSelfService(fakeUserId: string, events: EventInterface[]) {
       };
       const nonce = Date.now() + (Math.random() * 100).toFixed(0);
 
-      const isCN = checkIsCN();
-      const reportUrl = isCN
-        ? SELF_SERVICE_COLLECT_URL_CN
-        : SELF_SERVICE_COLLECT_URL;
-
-      request({
-        url: reportUrl,
-        method: "POST",
-        responseType: "text",
-        fullFillOnError: true,
-        body: JSON.stringify({
-          nonce: nonce,
-          subject: "user_behaviour",
-          logs: [JSON.stringify(params)],
-        }),
-      });
+      void sendReport(SELF_SERVICE_COLLECT_URL, JSON.stringify({
+        nonce,
+        subject: "user_behaviour",
+        logs: [JSON.stringify(params)],
+      }));
     });
   } catch (error) {
     ztoolkit.log(`report self service error`, error);
@@ -85,8 +69,7 @@ async function formatEvents(options: { events: EventInterface[] }) {
     if (version) {
       currentParam.version = version;
     }
-    const isCN = checkIsCN();
-    currentParam.x_char_arg10 = isCN ? "cn" : "com";
+    currentParam.x_char_arg10 = "com";
     return {
       ...event,
       params: currentParam,

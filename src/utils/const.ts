@@ -11,11 +11,7 @@ const NEW_GA_API_SECRET = __NEW_GA_API_SECRET__ || "";
 export const BASE_URL_TEST = `https://test-api2.${HOST_NAME}/zotero`;
 export const BASE_URL = `https://api2.${HOST_NAME}/zotero`;
 
-export const BASE_URL_TEST_CN = `https://test-api2.${HOST_NAME_CN}/zotero`;
-export const BASE_URL_CN = `https://api2.${HOST_NAME_CN}/zotero`;
-
 export const SELF_SERVICE_COLLECT_URL = `https://analytics.${HOST_NAME}/collect`;
-export const SELF_SERVICE_COLLECT_URL_CN = `https://analytics.${HOST_NAME_CN}/collect`;
 
 export const HEALTHCHECK_URL_TEST = `https://test-api2.${HOST_NAME}/connectivity_check`;
 export const HEALTHCHECK_URL = `https://api2.${HOST_NAME}/connectivity_check`;

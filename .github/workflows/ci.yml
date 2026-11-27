@@ -45,6 +45,8 @@ jobs:
       OLD_GA_API_SECRET: ${{ secrets.OLD_GA_API_SECRET }}
       NEW_GA_MEASUREMENT_ID: ${{ secrets.NEW_GA_MEASUREMENT_ID }}
       NEW_GA_API_SECRET: ${{ secrets.NEW_GA_API_SECRET }}
+      ZOTERO_OIDC_ISSUER: ${{ vars.ZOTERO_OIDC_ISSUER }}
+      ZOTERO_OIDC_EXPORT_JSON: ${{ vars.ZOTERO_OIDC_EXPORT_JSON }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,7 +61,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "pnpm"
 
       - name: Install deps
@@ -73,5 +75,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-result
-          path: |
-            build
+          path: dist/*.xpi
+          if-no-files-found: error

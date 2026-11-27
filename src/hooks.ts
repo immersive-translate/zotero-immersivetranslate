@@ -1,179 +1,128 @@
-import { getString, initLocale } from "./utils/locale";
-import {
-  registerPrefs,
-  registerPrefsScripts,
-} from "./modules/preference-window";
-import { registerShortcuts } from "./modules/shortcuts";
-import { createZToolkit } from "./utils/ztoolkit";
+import { initLocale } from "./utils/locale";
+import { disposePrefsScripts, registerPrefs, registerPrefsScripts } from "./modules/preference-window";
+import { onShortcutKeydown, registerReaderShortcuts } from "./modules/shortcuts";
 import { registerMenu, registerWindowMenu } from "./modules/menu";
-import { registerToolbar } from "./modules/toolbar";
-import { registerNotifier } from "./modules/notify";
-import {
-  addTasksToQueue,
-  addTasksToQueueByIds,
-  startQueueProcessing,
-  shouldSkipAttachment,
-} from "./modules/translate/task";
-import {
-  loadSavedTranslationData,
-  restoreUnfinishedTasks,
-  saveTranslationData,
-} from "./modules/translate/persistence";
-import { showTaskManager } from "./modules/translate/task-manager";
+import { registerToolbar, removeToolbar } from "./modules/toolbar";
+import { registerNotifier, type StartupNotifier } from "./modules/notify";
+import { addTasksToQueue } from "./modules/translate/task";
+import type { Lease } from "./modules/oidc/types";
+import { startEngine, disposeEngine, notifyOidcError } from "./modules/oidc/engine";
+import { ZoteroOidcProtocol } from "./modules/oidc/protocol";
+import { closeTaskManager, showTaskManager } from "./modules/translate/task-manager";
 import { initTasks } from "./modules/translate/store";
 import { getPref } from "./utils/prefs";
 import { removeKnownMenuElements } from "./utils/menu";
 
-async function onStartup() {
-  await Promise.all([
-    Zotero.initializationPromise,
-    Zotero.unlockPromise,
-    Zotero.uiReadyPromise,
+const windows = new Map<Window, () => void>();
+const unloaded = new WeakSet<Window>();
+let ready = false;
+let cancelReadinessWait: (() => void) | undefined;
+let prefsRegistration: Promise<string> | undefined;
+let notifier: StartupNotifier | undefined;
+let removeReaderShortcuts: (() => void) | undefined;
+let shutdownPromise: Promise<void> | undefined;
+
+async function onStartup(coldStart: boolean) {
+  const stopped = Zotero.Promise.defer();
+  cancelReadinessWait = () => stopped.resolve();
+  await Promise.race([
+    Promise.all([Zotero.initializationPromise, Zotero.unlockPromise, Zotero.uiReadyPromise]),
+    stopped.promise,
   ]);
+  cancelReadinessWait = undefined;
+  if (!addon.data.alive) return;
 
   initLocale();
-
-  registerPrefs();
-
-  registerNotifier(["item", "file"]);
-
-  registerShortcuts();
-
   initTasks();
+  const startupNotifier = notifier = registerNotifier();
+  prefsRegistration = registerPrefs();
+  await prefsRegistration;
+  if (!addon.data.alive) return;
 
-  await Promise.all(
-    Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
-  );
+  removeReaderShortcuts = registerReaderShortcuts();
+  ready = true;
+  for (const win of Zotero.getMainWindows()) onMainWindowLoad(win);
 
-  // 加载保存的翻译任务和队列数据
-  loadSavedTranslationData();
-
-  // 恢复未完成的翻译任务
-  const restoredCount = restoreUnfinishedTasks();
-  if (restoredCount > 0) {
-    ztoolkit.log(`已恢复${restoredCount}个未完成的翻译任务，准备重新处理`);
-
-    // 启动处理队列
-    startQueueProcessing();
+  let restoredLease: Lease | undefined;
+  try {
+    await startEngine(
+      (host, configuration) => new ZoteroOidcProtocol(host, configuration),
+      coldStart,
+      lease => { restoredLease = lease; },
+    );
+  } catch (error) {
+    restoredLease = undefined;
+    if (addon.data.alive) notifyOidcError(error);
+  } finally {
+    startupNotifier.finishStartup(restoredLease);
   }
 }
 
-async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  // Create ztoolkit for every window
-  addon.data.ztoolkit = createZToolkit();
-  ztoolkit.basicOptions.log.disableConsole = false;
+function onMainWindowLoad(win: _ZoteroTypes.MainWindow): void {
+  if (!ready || !addon.data.alive || win.closed || unloaded.has(win) || windows.has(win)) return;
+  const doc = win.document;
+  const href = `${addon.data.config.addonRef}-mainWindow.ftl`;
+  const localization = `link[rel="localization"][href="${href}"]`;
   // @ts-ignore This is a moz feature
-  win.MozXULElement.insertFTLIfNeeded(
-    `${addon.data.config.addonRef}-mainWindow.ftl`,
-  );
+  win.MozXULElement.insertFTLIfNeeded(href);
 
-  const popupWin = new ztoolkit.ProgressWindow(addon.data.config.addonName, {
-    closeOnClick: true,
-    closeTime: -1,
-  })
-    .createLine({
-      text: getString("startup-begin"),
-      type: "default",
-      progress: 0,
-    })
-    .show();
-
-  await Zotero.Promise.delay(1000);
-  popupWin.changeLine({
-    progress: 30,
-    text: `[30%] ${getString("startup-begin")}`,
-  });
-
-  registerMenu(win.document);
-
-  registerWindowMenu(win.document);
-
-  registerToolbar();
-
-  await Zotero.Promise.delay(1000);
-
-  popupWin.changeLine({
-    progress: 100,
-    text: `[100%] ${getString("startup-finish")}`,
-  });
-  popupWin.startCloseTimer(5000);
+  const listeners = new AbortController();
+  const cleanup = () => {
+    listeners.abort();
+    removeKnownMenuElements(doc);
+    removeToolbar(doc);
+    doc.querySelector(localization)?.remove();
+  };
+  windows.set(win, cleanup);
+  try {
+    registerMenu(doc, listeners.signal);
+    registerWindowMenu(doc, listeners.signal);
+    registerToolbar(doc, listeners.signal);
+    win.addEventListener("keydown", onShortcutKeydown, { signal: listeners.signal });
+  } catch (error) {
+    windows.delete(win);
+    cleanup();
+    throw error;
+  }
 }
 
-async function onMainWindowUnload(win: Window): Promise<void> {
-  removeKnownMenuElements(win.document);
-  ztoolkit.unregisterAll();
+function onMainWindowUnload(win: Window): void {
+  unloaded.add(win);
+  const cleanup = windows.get(win);
+  windows.delete(win);
+  cleanup?.();
 }
 
-function onShutdown(): void {
-  // 关闭前保存翻译数据
-  saveTranslationData();
-  Zotero.getMainWindows?.().forEach((win) => {
-    removeKnownMenuElements(win.document);
-  });
-  ztoolkit.unregisterAll();
-  // Remove addon object
+function onShutdown(removePrefs = false): Promise<void> {
+  if (shutdownPromise) return shutdownPromise;
   addon.data.alive = false;
-  // @ts-ignore - Plugin instance is not typed
-  delete Zotero[addon.data.config.addonInstance];
-}
+  cancelReadinessWait?.();
 
-/**
- * This function is just an example of dispatcher for Notify events.
- * Any operations should be placed in a function to keep this function clear.
- */
-async function onNotify(
-  event: string,
-  type: string,
-  ids: Array<string | number>,
-  extraData: { [key: string]: any },
-) {
-  ztoolkit.log("notify", event, type, ids, extraData);
-  const isAutoTranslateEnabled = getPref("autoTranslate");
-  ztoolkit.log("isAutoTranslateEnabled", isAutoTranslateEnabled);
-  if (!isAutoTranslateEnabled) {
-    return;
-  }
-  if (event === "add" && type === "item") {
-    const newIds = [];
-    for (const id of ids) {
-      const item = Zotero.Items.get(id);
-      const isPDFAttachment = item.isPDFAttachment();
-
-      if (item.isRegularItem()) {
-        // ✅ 情况①：解析成功，生成新条目（主条目）
-        ztoolkit.log("【情况①】创建了主条目:", item.getField("title"));
-        newIds.push(item.id);
-      } else if (isPDFAttachment) {
-        const parentID = item.parentID;
-        ztoolkit.log("item.attachmentFilename", item.attachmentFilename);
-        const shouldSkip = shouldSkipAttachment(item);
-        if (shouldSkip) {
-          ztoolkit.log("【情况④】跳过翻译结果附件:", item.attachmentFilename);
-          continue;
-        }
-        if (parentID) {
-          // 📎 情况③：添加到已有条目下的附件
-          ztoolkit.log(
-            "【情况③】添加附件到已有条目:",
-            item.attachmentFilename,
-            "，父项ID:",
-            parentID,
-          );
-          //
-          newIds.push(item.id);
-        } else {
-          // ❌ 情况②：无法识别，仅上传为独立附件
-          ztoolkit.log(
-            "【情况②】独立附件（无法识别的PDF）暂不支持:",
-            item.attachmentFilename,
-          );
-        }
-      }
+  const clean = async (cleanup: () => unknown) => {
+    try { await cleanup(); } catch (error) {
+      Zotero.logError(error instanceof Error ? error : new Error("Plugin cleanup failed"));
     }
-    if (newIds.length > 0) {
-      addTasksToQueueByIds(newIds);
-    }
-  }
+  };
+  let engineDrained = false;
+  shutdownPromise = Promise.all([
+    clean(() => notifier?.stop()),
+    clean(async () => { await disposeEngine(); engineDrained = true; }),
+    clean(() => removeReaderShortcuts?.()),
+    clean(closeTaskManager),
+    clean(disposePrefsScripts),
+    ...Array.from(windows.keys(), win => clean(() => onMainWindowUnload(win))),
+    clean(() => ztoolkit.unregisterAll()),
+    clean(async () => {
+      const id = await prefsRegistration;
+      // Zotero unregisters this plugin's panes after native shutdown returns.
+      // A startup rollback has no such host notification.
+      if (removePrefs && id) Zotero.PreferencePanes.unregister(id);
+    }),
+  ]).then(() => {
+    // UI cleanup is best-effort, but a failed engine drain cannot authorize a hot replacement.
+    if (!engineDrained) throw new Error("Plugin engine shutdown was not confirmed");
+  });
+  return shutdownPromise;
 }
 
 /**
@@ -183,6 +132,7 @@ async function onNotify(
  * @param data event data
  */
 async function onPrefsEvent(type: string, data: { [key: string]: any }) {
+  if (!addon.data.alive) return;
   switch (type) {
     case "load":
       registerPrefsScripts(data.window);
@@ -193,7 +143,7 @@ async function onPrefsEvent(type: string, data: { [key: string]: any }) {
 }
 
 function onShortcuts(type: string) {
-  if (!getPref("enableShortcuts")) {
+  if (!addon.data.alive || !getPref("enableShortcuts")) {
     return;
   }
   switch (type) {
@@ -209,11 +159,11 @@ function onShortcuts(type: string) {
 }
 
 function onTranslate() {
-  addTasksToQueue();
+  if (addon.data.alive) void addTasksToQueue();
 }
 
 function onViewTranslationTasks() {
-  showTaskManager();
+  if (addon.data.alive) void showTaskManager();
 }
 
 // Add your hooks here. For element click, etc.
@@ -225,7 +175,6 @@ export default {
   onShutdown,
   onMainWindowLoad,
   onMainWindowUnload,
-  onNotify,
   onPrefsEvent,
   onShortcuts,
   onTranslate,
