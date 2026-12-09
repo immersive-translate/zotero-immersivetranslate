@@ -54,7 +54,6 @@ export const translateModels = [
   },
 ];
 
-
 export const ocrWorkaroundOptions = [
   {
     label: "auto",

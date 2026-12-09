@@ -54,8 +54,8 @@
     <style>
       html,
       body {
-        min-width: 800px;
-        min-height: 400px;
+        min-width: 960px;
+        min-height: 480px;
       }
       html,
       body,
@@ -98,6 +98,48 @@
       #manager-table {
         height: 100%;
       }
+      .task-detail-bar {
+        padding: 10px 14px;
+        border-top: 1px solid var(--material-border, rgba(128, 128, 128, 0.25));
+        background: var(--fill-quinary, rgba(128, 128, 128, 0.08));
+        font-size: 12px;
+        line-height: 1.5;
+        user-select: text;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .task-detail-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        align-items: baseline;
+      }
+      .task-detail-title {
+        font-weight: 600;
+      }
+      .task-detail-muted {
+        opacity: 0.75;
+      }
+      .task-detail-error {
+        color: #d9534f;
+        word-break: break-word;
+      }
+      .task-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 16px;
+        padding: 10px 12px;
+        border-top: 1px solid var(--material-border, rgba(128, 128, 128, 0.2));
+      }
+      .task-toolbar-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
     </style>
   </head>
   <body class="zotero-window">
@@ -106,26 +148,36 @@
         <div id="table-container"></div>
       </div>
     </div>
-    <div
-      class="footer-container"
-      style="justify-content: flex-start; padding: 10px; gap: 8px"
-      xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
-    >
-      <button id="refresh" data-l10n-id="refresh"></button>
-      <button id="cancel" data-l10n-id="cancel"></button>
-      <button id="copy-pdf-id" data-l10n-id="copy-pdf-id"></button>
-      <button id="feedback" data-l10n-id="feedback"></button>
-      <button id="view-pdf" data-l10n-id="view-pdf"></button>
-      <button id="retry" data-l10n-id="retry"></button>
-      <button id="abandon" data-l10n-id="abandon"></button>
-      <button id="clearQueue" data-l10n-id="clearQueue"></button>
+    <div id="task-detail-bar" class="task-detail-bar">
+      <div id="task-detail-meta" class="task-detail-meta">
+        <span id="task-detail-empty" class="task-detail-muted"></span>
+      </div>
+      <div
+        id="task-detail-error"
+        class="task-detail-error"
+        hidden="hidden"
+      ></div>
     </div>
-    <div
-      class="footer-container"
-      style="justify-content: flex-start; padding: 0 10px 10px"
-      xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
-    >
-      <button id="select-legacy" data-l10n-id="select-legacy"></button>
+    <div class="task-toolbar">
+      <div
+        class="task-toolbar-group"
+        xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+      >
+        <button id="view-pdf" data-l10n-id="view-pdf"></button>
+        <button id="retry" data-l10n-id="retry"></button>
+        <button id="cancel" data-l10n-id="cancel"></button>
+        <button id="refresh" data-l10n-id="refresh"></button>
+        <button id="copy-pdf-id" data-l10n-id="copy-pdf-id"></button>
+        <button id="feedback" data-l10n-id="feedback"></button>
+      </div>
+      <div
+        class="task-toolbar-group"
+        xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+      >
+        <button id="abandon" data-l10n-id="abandon"></button>
+        <button id="clearQueue" data-l10n-id="clearQueue"></button>
+        <button id="select-legacy" data-l10n-id="select-legacy"></button>
+      </div>
     </div>
   </body>
 </html>

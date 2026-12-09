@@ -23,32 +23,56 @@ export async function addTasksToQueue() {
     const current = engine();
     if (!current.requireReady()) return;
     const lease = current.session.capture();
-    await addTasksToQueueFromTasks(current, await getTranslationTasks(current, lease), lease);
-  } catch (error) { notifyOidcError(error); }
+    await addTasksToQueueFromTasks(
+      current,
+      await getTranslationTasks(current, lease),
+      lease,
+    );
+  } catch (error) {
+    notifyOidcError(error);
+  }
 }
 
-export async function addTasksToQueueByIds(ids: number[], capturedLease?: Lease) {
+export async function addTasksToQueueByIds(
+  ids: number[],
+  capturedLease?: Lease,
+) {
   try {
     const current = engine();
     if (capturedLease) current.session.assert(capturedLease);
     if (!current.requireReady()) return;
     const lease = capturedLease ?? current.session.capture();
-    await addTasksToQueueFromTasks(current, await getTranslationTasksByIds(ids, current, lease), lease);
-  } catch (error) { notifyOidcError(error); }
+    await addTasksToQueueFromTasks(
+      current,
+      await getTranslationTasksByIds(ids, current, lease),
+      lease,
+    );
+  } catch (error) {
+    notifyOidcError(error);
+  }
 }
 
-export async function retryNewTask(current: OidcEngine, id: string, lease: Lease, managerIsOpen: () => boolean) {
+export async function retryNewTask(
+  current: OidcEngine,
+  id: string,
+  lease: Lease,
+  managerIsOpen: () => boolean,
+) {
   const attachmentId = current.queue.newSubmissionAttachment(id, lease);
   await current.recoverTaskStorage(lease);
   const stillSelected = () =>
-    managerIsOpen() && current.queue.newSubmissionAttachment(id, lease) === attachmentId;
+    managerIsOpen() &&
+    current.queue.newSubmissionAttachment(id, lease) === attachmentId;
   if (!stillSelected()) return;
   const tasks = await getTranslationTasksByIds([attachmentId], current, lease);
   await addTasksToQueueFromTasks(current, tasks, lease, stillSelected, id);
 }
 
 async function addTasksToQueueFromTasks(
-  current: OidcEngine, tasksToQueue: TranslationTaskData[], lease: Lease, stillSelected?: () => boolean,
+  current: OidcEngine,
+  tasksToQueue: TranslationTaskData[],
+  lease: Lease,
+  stillSelected?: () => boolean,
   retryId?: string,
 ) {
   current.session.assert(lease);
@@ -64,7 +88,10 @@ async function addTasksToQueueFromTasks(
   let filenames: string[] | undefined;
   for (const task of tasksToQueue) {
     if (approvals?.has(task.attachmentId)) continue;
-    const approval = current.queue.repeatSubmissionApproval(task.attachmentId, lease);
+    const approval = current.queue.repeatSubmissionApproval(
+      task.attachmentId,
+      lease,
+    );
     if (approval) {
       (approvals ??= new Map()).set(task.attachmentId, approval);
       (filenames ??= []).push(task.attachmentFilename);
@@ -72,10 +99,18 @@ async function addTasksToQueueFromTasks(
   }
   const assertApprovals = () => {
     for (const task of tasksToQueue) {
-      current.queue.assertRepeatSubmission(task.attachmentId, lease, approvals?.get(task.attachmentId));
+      current.queue.assertRepeatSubmission(
+        task.attachmentId,
+        lease,
+        approvals?.get(task.attachmentId),
+      );
     }
   };
-  if (filenames || retryId) {
+  const needsRetryWarning =
+    retryId !== undefined &&
+    (typeof current.queue.requiresRetryWarning !== "function" ||
+      current.queue.requiresRetryWarning(retryId, lease));
+  if (filenames || needsRetryWarning) {
     const message = `${getString("oidc-new-confirm")}\n\n${filenames?.join("\n") ?? tasksToQueue[0].attachmentFilename}`;
     if (!Zotero.getMainWindow()?.confirm(message)) return;
     current.session.assert(lease);
@@ -90,7 +125,10 @@ async function addTasksToQueueFromTasks(
     getConfirmationArticleInfo(tasksToQueue),
   );
   current.session.assert(lease);
-  if (confirmResult.action === "cancel" || (stillSelected && !stillSelected())) {
+  if (
+    confirmResult.action === "cancel" ||
+    (stillSelected && !stillSelected())
+  ) {
     return;
   }
   assertApprovals();
@@ -107,12 +145,21 @@ async function addTasksToQueueFromTasks(
       },
     },
   ]);
-  await Promise.all(tasksToQueue.map(task => current.enqueue({
-    ...task,
-    translateMode: confirmResult.data?.translateMode || translateMode,
-    translateModel: confirmResult.data?.translateModel || translateModel,
-    targetLanguage: confirmResult.data?.targetLanguage || targetLanguage,
-  }, lease, retryId, approvals?.get(task.attachmentId))));
+  await Promise.all(
+    tasksToQueue.map((task) =>
+      current.enqueue(
+        {
+          ...task,
+          translateMode: confirmResult.data?.translateMode || translateMode,
+          translateModel: confirmResult.data?.translateModel || translateModel,
+          targetLanguage: confirmResult.data?.targetLanguage || targetLanguage,
+        },
+        lease,
+        retryId,
+        approvals?.get(task.attachmentId),
+      ),
+    ),
+  );
   current.session.assert(lease);
   if (!stillSelected) await showTaskManager();
 }
@@ -143,12 +190,17 @@ async function getTranslationTasksByIds(
     }
   }
 
-  ztoolkit.log("Found tasks by ids (after refined deduplication):", tasks);
+  ztoolkit.log(
+    `Found ${tasks.length} tasks by ids (after refined deduplication).`,
+  );
   return tasks;
 }
 
 // get translation tasks from selected items
-async function getTranslationTasks(current: OidcEngine, lease: Lease): Promise<TranslationTaskData[]> {
+async function getTranslationTasks(
+  current: OidcEngine,
+  lease: Lease,
+): Promise<TranslationTaskData[]> {
   const selectedItems = Zotero.getActiveZoteroPane().getSelectedItems();
   const tasks: TranslationTaskData[] = [];
 
@@ -164,7 +216,7 @@ async function getTranslationTasks(current: OidcEngine, lease: Lease): Promise<T
     }
   }
 
-  ztoolkit.log("Found tasks (after refined deduplication):", tasks);
+  ztoolkit.log(`Found ${tasks.length} tasks (after refined deduplication).`);
   return tasks;
 }
 
@@ -244,7 +296,12 @@ async function processItemForTranslation(
   }
 
   for (const attachment of attachmentsToProcess) {
-    const task = await createTranslationTask(attachment, parentItem, current, lease);
+    const task = await createTranslationTask(
+      attachment,
+      parentItem,
+      current,
+      lease,
+    );
     if (task) {
       tasks.push(task);
     }
@@ -312,8 +369,6 @@ async function createTranslationTask(
   const translateMode = getPref("translateMode");
   const translateModel = getPref("translateModel");
   const targetLanguage = getPref("targetLanguage") as Language;
-  const enhanceCompatibility = getPref("enhanceCompatibility");
-  const ocrWorkaround = getPref("ocrWorkaround");
 
   return {
     parentItemId: parentItem?.id,
@@ -327,4 +382,3 @@ async function createTranslationTask(
     translateMode: translateMode,
   };
 }
-

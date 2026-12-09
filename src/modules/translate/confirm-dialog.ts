@@ -1,7 +1,4 @@
-import {
-  translateModels,
-  translateModes,
-} from "../../config";
+import { translateModels, translateModes } from "../../config";
 import { getString } from "../../utils/locale";
 import { getPref, setPref } from "../../utils/prefs";
 import { getLanguageOptions } from "../language";

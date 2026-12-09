@@ -4,10 +4,8 @@ import {
   VirtualizedTableHelper,
   LargePrefHelper,
 } from "zotero-plugin-toolkit";
-import {} from "zotero-plugin-toolkit";
 import hooks from "./hooks";
 import { createZToolkit } from "./utils/ztoolkit";
-import api from "./api";
 import type { TranslationTaskData } from "./types";
 
 class Addon {
@@ -31,8 +29,6 @@ class Addon {
   };
   // Lifecycle hooks
   public hooks: typeof hooks;
-  // APIs
-  public api: typeof api;
 
   constructor() {
     this.data = {
@@ -48,7 +44,6 @@ class Addon {
       },
     };
     this.hooks = hooks;
-    this.api = api;
   }
 }
 

@@ -4,37 +4,112 @@
 <vbox onload="Zotero.__addonInstance__?.hooks.onPrefsEvent('load', { window })">
   <groupbox id="oidc-account">
     <label>
-      <html:h2 id="oidc-account-heading" tabindex="-1" data-l10n-id="pref-account"></html:h2>
+      <html:h2
+        id="oidc-account-heading"
+        tabindex="-1"
+        data-l10n-id="pref-account"
+      ></html:h2>
     </label>
     <html:div class="oidc-account-row">
-      <html:div id="oidc-account-summary" class="oidc-account-summary" hidden="hidden">
+      <html:div
+        id="oidc-account-summary"
+        class="oidc-account-summary"
+        hidden="hidden"
+      >
         <html:span id="oidc-avatar" aria-hidden="true" hidden="hidden">
           <html:span id="oidc-avatar-initial"></html:span>
           <html:img id="oidc-avatar-image" alt="" hidden="hidden" />
         </html:span>
         <html:div class="oidc-account-details">
           <html:div class="oidc-account-name-row">
-            <html:div id="oidc-account-name" dir="auto" hidden="hidden"></html:div>
-            <html:span id="oidc-membership-pro" class="oidc-membership-badge" data-l10n-id="pref-oidc-membership-pro" hidden="hidden"></html:span>
-            <html:span id="oidc-membership-max" class="oidc-membership-badge" data-l10n-id="pref-oidc-membership-max" hidden="hidden"></html:span>
+            <html:div
+              id="oidc-account-name"
+              dir="auto"
+              hidden="hidden"
+            ></html:div>
+            <html:span
+              id="oidc-membership-pro"
+              class="oidc-membership-badge"
+              data-l10n-id="pref-oidc-membership-pro"
+              hidden="hidden"
+            ></html:span>
+            <html:span
+              id="oidc-membership-max"
+              class="oidc-membership-badge"
+              data-l10n-id="pref-oidc-membership-max"
+              hidden="hidden"
+            ></html:span>
           </html:div>
-          <html:div id="oidc-membership-details" role="status" aria-atomic="true" hidden="hidden">
-            <html:span id="oidc-membership-none" data-l10n-id="pref-oidc-membership-none" hidden="hidden"></html:span>
-            <html:span id="oidc-membership-unavailable" data-l10n-id="pref-oidc-membership-unavailable" hidden="hidden"></html:span>
-            <html:span id="oidc-membership-expires" data-l10n-id="pref-oidc-membership-expires" hidden="hidden"></html:span>
+          <html:div
+            id="oidc-membership-details"
+            role="status"
+            aria-atomic="true"
+            hidden="hidden"
+          >
+            <html:span
+              id="oidc-membership-none"
+              data-l10n-id="pref-oidc-membership-none"
+              hidden="hidden"
+            ></html:span>
+            <html:span
+              id="oidc-membership-unavailable"
+              data-l10n-id="pref-oidc-membership-unavailable"
+              hidden="hidden"
+            ></html:span>
+            <html:span
+              id="oidc-membership-expires"
+              data-l10n-id="pref-oidc-membership-expires"
+              hidden="hidden"
+            ></html:span>
           </html:div>
-          <html:div id="oidc-account-email" dir="auto" hidden="hidden"></html:div>
-          <html:div id="oidc-status" role="status" aria-atomic="true"></html:div>
+          <html:div
+            id="oidc-account-email"
+            dir="auto"
+            hidden="hidden"
+          ></html:div>
+          <html:div
+            id="oidc-status"
+            role="status"
+            aria-atomic="true"
+          ></html:div>
         </html:div>
       </html:div>
-      <html:div id="oidc-account-actions" class="oidc-account-actions" hidden="hidden">
-        <button id="oidc-login" hidden="true" data-l10n-id="pref-oidc-login"></button>
-        <button id="oidc-cancel" hidden="true" data-l10n-id="pref-oidc-cancel"></button>
-        <html:button id="oidc-logout" class="oidc-account-secondary" type="button" hidden="hidden" data-l10n-id="pref-oidc-logout"></html:button>
-        <html:button id="oidc-retry-logout" class="oidc-account-secondary" type="button" hidden="hidden" data-l10n-id="pref-oidc-retry-logout"></html:button>
+      <html:div
+        id="oidc-account-actions"
+        class="oidc-account-actions"
+        hidden="hidden"
+      >
+        <button
+          id="oidc-login"
+          hidden="true"
+          data-l10n-id="pref-oidc-login"
+        ></button>
+        <button
+          id="oidc-cancel"
+          hidden="true"
+          data-l10n-id="pref-oidc-cancel"
+        ></button>
+        <html:button
+          id="oidc-logout"
+          class="oidc-account-secondary"
+          type="button"
+          hidden="hidden"
+          data-l10n-id="pref-oidc-logout"
+        ></html:button>
+        <html:button
+          id="oidc-retry-logout"
+          class="oidc-account-secondary"
+          type="button"
+          hidden="hidden"
+          data-l10n-id="pref-oidc-retry-logout"
+        ></html:button>
       </html:div>
     </html:div>
-    <html:div id="oidc-account-error" role="alert" aria-atomic="true"></html:div>
+    <html:div
+      id="oidc-account-error"
+      role="alert"
+      aria-atomic="true"
+    ></html:div>
   </groupbox>
   <groupbox>
     <label><html:h2 data-l10n-id="pref-translate-settings"></html:h2></label>

@@ -10,7 +10,12 @@ export type AccountPaneView = {
   error?: string;
 };
 
-const actions: readonly AccountAction[] = ["login", "cancel", "logout", "retry-logout"];
+const actions: readonly AccountAction[] = [
+  "login",
+  "cancel",
+  "logout",
+  "retry-logout",
+];
 const avatarOrigins: Record<string, true> = {
   "https://s.immersivetranslate.com": true,
   "https://avatars.githubusercontent.com": true,
@@ -40,7 +45,10 @@ type PaneState = {
   image?: HTMLImageElement;
   listeners: AbortController;
 };
-const avatarRequests = new WeakMap<HTMLImageElement, { url: string; stop: (clear?: boolean) => void }>();
+const avatarRequests = new WeakMap<
+  HTMLImageElement,
+  { url: string; stop: (clear?: boolean) => void }
+>();
 const paneStates = new WeakMap<Document, PaneState>();
 const maxTimerDelay = 2_147_483_647;
 
@@ -61,13 +69,27 @@ function disposePane(doc: Document, state: PaneState): void {
   if (paneStates.get(doc) === state) paneStates.delete(doc);
 }
 
-export function bindAccountPane(doc: Document, pane: Element, signal: AbortSignal, lifecycle: PaneLifecycle): void {
+export function bindAccountPane(
+  doc: Document,
+  pane: Element,
+  signal: AbortSignal,
+  lifecycle: PaneLifecycle,
+): void {
   const window = doc.defaultView;
   // Zotero dispatches `showing` only to direct children of the host pane container.
   const root = pane.parentElement;
   const container = root?.parentElement as HTMLDivElement | null | undefined;
-  const navigation = doc.getElementById("prefs-navigation") as (Element & { value: string | null }) | null;
-  if (!window || !root || !container?.classList.contains("pane-container") || !navigation || signal.aborted) return;
+  const navigation = doc.getElementById("prefs-navigation") as
+    | (Element & { value: string | null })
+    | null;
+  if (
+    !window ||
+    !root ||
+    !container?.classList.contains("pane-container") ||
+    !navigation ||
+    signal.aborted
+  )
+    return;
   const previous = paneStates.get(doc);
   if (previous?.pane === pane) return;
   if (previous) disposePane(doc, previous);
@@ -84,7 +106,13 @@ export function bindAccountPane(doc: Document, pane: Element, signal: AbortSigna
   const state: PaneState = {
     pane,
     visibility: () => {
-      if (listeners.signal.aborted || doc.hidden || container.hidden || !pane.isConnected) return;
+      if (
+        listeners.signal.aborted ||
+        doc.hidden ||
+        container.hidden ||
+        !pane.isConnected
+      )
+        return;
       const selectedPane = navigation.value;
       if (!selectedPane) return "search";
       if (shown && selectedPane === lifecycle.paneID) return "selected";
@@ -112,25 +140,41 @@ export function bindAccountPane(doc: Document, pane: Element, signal: AbortSigna
   signal.addEventListener("abort", dispose, { ...options, once: true });
   root.addEventListener("unload", dispose, { ...options, once: true });
   window.addEventListener("unload", dispose, { ...options, once: true });
-  root.addEventListener("showing", () => {
-    shown = isSelected() && !container.hidden;
-    if (!shown) leave();
-    syncVisiblePane();
-  }, options);
-  navigation.addEventListener("select", () => {
-    if (!isSelected()) {
-      shown = false;
-      leave();
-    }
-  }, options);
-  window.addEventListener("deactivate", () => {
-    returning = entered;
-  }, options);
-  window.addEventListener("activate", () => {
-    if (returning) entered = false;
-    returning = false;
-    syncVisiblePane();
-  }, options);
+  root.addEventListener(
+    "showing",
+    () => {
+      shown = isSelected() && !container.hidden;
+      if (!shown) leave();
+      syncVisiblePane();
+    },
+    options,
+  );
+  navigation.addEventListener(
+    "select",
+    () => {
+      if (!isSelected()) {
+        shown = false;
+        leave();
+      }
+    },
+    options,
+  );
+  window.addEventListener(
+    "deactivate",
+    () => {
+      returning = entered;
+    },
+    options,
+  );
+  window.addEventListener(
+    "activate",
+    () => {
+      if (returning) entered = false;
+      returning = false;
+      syncVisiblePane();
+    },
+    options,
+  );
   doc.addEventListener("visibilitychange", syncVisiblePane, options);
 }
 
@@ -138,8 +182,13 @@ function trustedAvatar(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || url.username || url.password ||
-        !Object.hasOwn(avatarOrigins, url.origin)) return undefined;
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      !Object.hasOwn(avatarOrigins, url.origin)
+    )
+      return undefined;
     url.hash = "";
     return url.href;
   } catch {
@@ -147,7 +196,10 @@ function trustedAvatar(value: string | undefined): string | undefined {
   }
 }
 
-async function fetchAvatar(url: string, signal: AbortSignal): Promise<Blob | undefined> {
+async function fetchAvatar(
+  url: string,
+  signal: AbortSignal,
+): Promise<Blob | undefined> {
   // Never hand the profile URL to chrome's image loader: it could follow redirects.
   const response = await fetch(url, {
     credentials: "omit",
@@ -156,10 +208,19 @@ async function fetchAvatar(url: string, signal: AbortSignal): Promise<Blob | und
     cache: "no-store",
     signal,
   });
-  const type = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  const type = response.headers
+    .get("content-type")
+    ?.split(";", 1)[0]
+    .trim()
+    .toLowerCase();
   const body = response.body;
   if (!body) return undefined;
-  if (signal.aborted || !response.ok || !type || !Object.hasOwn(rasterTypes, type)) {
+  if (
+    signal.aborted ||
+    !response.ok ||
+    !type ||
+    !Object.hasOwn(rasterTypes, type)
+  ) {
     await body.cancel();
     return undefined;
   }
@@ -181,7 +242,12 @@ async function fetchAvatar(url: string, signal: AbortSignal): Promise<Blob | und
   }
 }
 
-function updateAvatar(doc: Document, state: PaneState, picture: string | undefined, canFetch: boolean): void {
+function updateAvatar(
+  doc: Document,
+  state: PaneState,
+  picture: string | undefined,
+  canFetch: boolean,
+): void {
   const image = doc.getElementById("oidc-avatar-image") as HTMLImageElement;
   state.image = image;
   const url = trustedAvatar(picture);
@@ -205,14 +271,21 @@ function updateAvatar(doc: Document, state: PaneState, picture: string | undefin
     let objectUrl: string | undefined;
     try {
       const blob = await fetchAvatar(url, signal);
-      if (!blob || signal.aborted || doc.getElementById("oidc-account") !== state.pane) return;
+      if (
+        !blob ||
+        signal.aborted ||
+        doc.getElementById("oidc-account") !== state.pane
+      )
+        return;
       objectUrl = URL.createObjectURL(blob);
       image.src = objectUrl;
       await image.decode();
-      if (!signal.aborted && doc.getElementById("oidc-account") === state.pane) image.hidden = false;
+      if (!signal.aborted && doc.getElementById("oidc-account") === state.pane)
+        image.hidden = false;
     } catch {
       // Silent fallback: the avatar placeholder is already visible.
-      if (!signal.aborted && doc.getElementById("oidc-account") === state.pane) image.removeAttribute("src");
+      if (!signal.aborted && doc.getElementById("oidc-account") === state.pane)
+        image.removeAttribute("src");
     } finally {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     }
@@ -227,33 +300,47 @@ function control(doc: Document, id: string): HTMLElement {
   return doc.getElementById(id) as HTMLElement;
 }
 
-function scheduleExpiry(doc: Document, state: PaneState, expiresAt: string, expires: number): void {
+function scheduleExpiry(
+  doc: Document,
+  state: PaneState,
+  expiresAt: string,
+  expires: number,
+): void {
   const window = doc.defaultView;
   if (!window) return;
   const timer = {
     expiresAt,
-    id: window.setTimeout(() => {
-      if (state.timer !== timer) return;
-      state.timer = undefined;
-      const visibility = state.visibility();
-      if (!visibility || doc.getElementById("oidc-account") !== state.pane) return;
-      const remaining = futureMembershipExpiry(expiresAt);
-      if (remaining !== undefined) {
-        scheduleExpiry(doc, state, expiresAt, remaining);
-        return;
-      }
-      if (visibility === "search") {
-        state.onSearchShow();
-      } else {
-        updateMembership(doc, state, undefined, true);
-        state.onExpiry();
-      }
-    }, Math.max(1, Math.min(expires - Date.now(), maxTimerDelay))),
+    id: window.setTimeout(
+      () => {
+        if (state.timer !== timer) return;
+        state.timer = undefined;
+        const visibility = state.visibility();
+        if (!visibility || doc.getElementById("oidc-account") !== state.pane)
+          return;
+        const remaining = futureMembershipExpiry(expiresAt);
+        if (remaining !== undefined) {
+          scheduleExpiry(doc, state, expiresAt, remaining);
+          return;
+        }
+        if (visibility === "search") {
+          state.onSearchShow();
+        } else {
+          updateMembership(doc, state, undefined, true);
+          state.onExpiry();
+        }
+      },
+      Math.max(1, Math.min(expires - Date.now(), maxTimerDelay)),
+    ),
   };
   state.timer = timer;
 }
 
-function updateMembership(doc: Document, state: PaneState, membership: SessionProfile["membership"] | undefined, signedIn: boolean): void {
+function updateMembership(
+  doc: Document,
+  state: PaneState,
+  membership: SessionProfile["membership"] | undefined,
+  signedIn: boolean,
+): void {
   const pro = control(doc, "oidc-membership-pro");
   const max = control(doc, "oidc-membership-max");
   const details = control(doc, "oidc-membership-details");
@@ -267,11 +354,15 @@ function updateMembership(doc: Document, state: PaneState, membership: SessionPr
   if (signedIn) {
     if (membership?.tier === "none" && membership.expiresAt === null) {
       message = "none";
-    } else if ((membership?.tier === "pro" || membership?.tier === "max") &&
-               membership.expiresAt === null) {
+    } else if (
+      (membership?.tier === "pro" || membership?.tier === "max") &&
+      membership.expiresAt === null
+    ) {
       tier = membership.tier;
-    } else if ((membership?.tier === "pro" || membership?.tier === "max") &&
-               typeof membership.expiresAt === "string") {
+    } else if (
+      (membership?.tier === "pro" || membership?.tier === "max") &&
+      typeof membership.expiresAt === "string"
+    ) {
       const expires = futureMembershipExpiry(membership.expiresAt);
       if (expires !== undefined) {
         tier = membership.tier;
@@ -287,9 +378,13 @@ function updateMembership(doc: Document, state: PaneState, membership: SessionPr
   }
   // A generic render may drop the expired claim just before the timer runs.
   // Keep an already-due timer unless the account or expiry changed.
-  if (date === undefined && state.timer &&
-      (!signedIn || (membership && membership.expiresAt !== state.timer.expiresAt) ||
-       futureMembershipExpiry(state.timer.expiresAt) !== undefined)) {
+  if (
+    date === undefined &&
+    state.timer &&
+    (!signedIn ||
+      (membership && membership.expiresAt !== state.timer.expiresAt) ||
+      futureMembershipExpiry(state.timer.expiresAt) !== undefined)
+  ) {
     clearExpiry(doc, state);
   }
   const dateArgs = date === undefined ? null : JSON.stringify({ date });
@@ -309,18 +404,27 @@ function updateMembership(doc: Document, state: PaneState, membership: SessionPr
 export function renderAccountPane(doc: Document, view: AccountPaneView): void {
   const state = paneStates.get(doc);
   const visibility = state?.visibility();
-  if (!state || !visibility || doc.getElementById("oidc-account") !== state.pane) return;
+  if (
+    !state ||
+    !visibility ||
+    doc.getElementById("oidc-account") !== state.pane
+  )
+    return;
   const selected = visibility === "selected";
 
   const profile = view.signedIn ? view.profile : undefined;
   const displayName =
-    profile?.displayName === profile?.maskedEmail ? "" : profile?.displayName ?? "";
+    profile?.displayName === profile?.maskedEmail
+      ? ""
+      : (profile?.displayName ?? "");
   const name = control(doc, "oidc-account-name");
   const email = control(doc, "oidc-account-email");
   const initial = displayName.codePointAt(0);
   setText(
     control(doc, "oidc-avatar-initial"),
-    initial === undefined ? "" : String.fromCodePoint(initial).toLocaleUpperCase(),
+    initial === undefined
+      ? ""
+      : String.fromCodePoint(initial).toLocaleUpperCase(),
   );
   setText(name, displayName);
   setText(email, profile?.maskedEmail ?? "");

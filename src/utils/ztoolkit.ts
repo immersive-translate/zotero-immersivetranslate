@@ -1,6 +1,12 @@
 import {
-  BasicTool, ClipboardHelper, DialogHelper, LargePrefHelper, PromptManager,
-  UITool, VirtualizedTableHelper, makeHelperTool,
+  BasicTool,
+  ClipboardHelper,
+  DialogHelper,
+  LargePrefHelper,
+  PromptManager,
+  UITool,
+  VirtualizedTableHelper,
+  makeHelperTool,
 } from "zotero-plugin-toolkit";
 import { isWindowAlive } from "./window";
 import { config } from "../../package.json";
@@ -33,20 +39,25 @@ class AddonToolkit extends BasicTool {
   }
 
   get Prompt() {
-    return this.prompt ??= new PromptManager(this);
+    return (this.prompt ??= new PromptManager(this));
   }
 
   private createDialogClass(): typeof DialogHelper {
     const dialogs = this.dialogs;
-    return makeHelperTool(class extends DialogHelper {
-      override open(...args: Parameters<DialogHelper["open"]>) {
-        super.open(...args);
-        const win = this.window;
-        dialogs.add(win);
-        win.addEventListener("unload", () => dialogs.delete(win), { once: true });
-        return this;
-      }
-    }, this);
+    return makeHelperTool(
+      class extends DialogHelper {
+        override open(...args: Parameters<DialogHelper["open"]>) {
+          super.open(...args);
+          const win = this.window;
+          dialogs.add(win);
+          win.addEventListener("unload", () => dialogs.delete(win), {
+            once: true,
+          });
+          return this;
+        }
+      },
+      this,
+    );
   }
   unregisterAll() {
     for (const win of this.dialogs) {

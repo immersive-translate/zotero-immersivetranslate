@@ -8,51 +8,102 @@ import vm from "node:vm";
 import ts from "typescript";
 import { sourceModule } from "./load-typescript.mjs";
 
-const config = { environment: "test", issuer: "https://issuer.example/oidc", clientId: "fixture", apiBase: "https://api.example/zotero" };
+const config = {
+  environment: "test",
+  issuer: "https://issuer.example/oidc",
+  clientId: "fixture",
+  apiBase: "https://api.example/zotero",
+};
 const engineFile = new URL("../src/modules/oidc/engine.ts", import.meta.url);
 const engineSource = ts.transpileModule(await readFile(engineFile, "utf8"), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  compilerOptions: {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.CommonJS,
+  },
 }).outputText;
-const modules = Object.fromEntries(await Promise.all(
-  ["session-owner", "api-client", "state-store", "task-queue", "types"].map(async name => [`./${name}`, await import(await sourceModule(name))]),
-));
+const modules = Object.fromEntries(
+  await Promise.all(
+    ["session-owner", "api-client", "state-store", "task-queue", "types"].map(
+      async (name) => [`./${name}`, await import(await sourceModule(name))],
+    ),
+  ),
+);
 const { OidcStateStore } = modules["./state-store"];
-const { OidcCredentialStore, credentialRealm } = await import(await sourceModule("credential-store"));
+const { OidcCredentialStore, credentialRealm } = await import(
+  await sourceModule("credential-store")
+);
 
 function pause() {
   let reached, resume;
-  const entered = new Promise(resolve => { reached = resolve; });
-  const pending = new Promise(resolve => { resume = resolve; });
-  return { entered, wait() { reached(); return pending; }, resume };
+  const entered = new Promise((resolve) => {
+    reached = resolve;
+  });
+  const pending = new Promise((resolve) => {
+    resume = resolve;
+  });
+  return {
+    entered,
+    wait() {
+      reached();
+      return pending;
+    },
+    resume,
+  };
 }
 
 async function fixture(t, boundary) {
   const gate = pause();
   const directory = await mkdtemp(join(tmpdir(), "imt-oidc-cancel-"));
   const path = join(directory, "state.sqlite");
-  const logins = new Map(), refreshes = [], revocations = [];
+  const logins = new Map(),
+    refreshes = [],
+    revocations = [];
   let current, view;
   const exports = {};
   const dependencies = {
     ...modules,
-    "../../utils/prefs": {}, "../../utils/dialog": {}, "../../utils/locale": { getString: key => key },
-    "./network-warning": {}, "./host-adapter": {}, "./release-config": {},
-    "./account-pane": { renderAccountPane(_document, next) { view = next; } },
+    "../../utils/prefs": {},
+    "../../utils/dialog": {},
+    "../../utils/locale": { getString: (key) => key },
+    "./network-warning": {},
+    "./host-adapter": {},
+    "./release-config": {},
+    "./account-pane": {
+      renderAccountPane(_document, next) {
+        view = next;
+      },
+    },
   };
   const window = { document: {}, closed: false };
-  const addon = { data: { task: {}, prefsWindows: new Map([[window, { pane: null, listeners: [] }]]) } };
+  const addon = {
+    data: {
+      task: {},
+      prefsWindows: new Map([[window, { pane: null, listeners: [] }]]),
+    },
+  };
   t.after(async () => {
     gate.resume();
-    try { await current?.dispose(); }
-    finally { await rm(directory, { recursive: true, force: true }); }
+    try {
+      await current?.dispose();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
-  vm.runInNewContext(engineSource, {
-    addon, exports,
-    require(name) {
-      assert.ok(Object.hasOwn(dependencies, name), `unexpected engine dependency: ${name}`);
-      return dependencies[name];
+  vm.runInNewContext(
+    engineSource,
+    {
+      addon,
+      exports,
+      require(name) {
+        assert.ok(
+          Object.hasOwn(dependencies, name),
+          `unexpected engine dependency: ${name}`,
+        );
+        return dependencies[name];
+      },
     },
-  }, { filename: engineFile.pathname });
+    { filename: engineFile.pathname },
+  );
 
   function openStore() {
     const db = new DatabaseSync(path);
@@ -60,7 +111,11 @@ async function fixture(t, boundary) {
     return new OidcStateStore({
       async queryAsync(sql, params = []) {
         const rows = db.prepare(sql).all(...params);
-        if (sql.startsWith("UPDATE oidc_meta SET active_binding_json=") && params[0] !== null) savingBinding = true;
+        if (
+          sql.startsWith("UPDATE oidc_meta SET active_binding_json=") &&
+          params[0] !== null
+        )
+          savingBinding = true;
         return rows;
       },
       async valueQueryAsync(sql, params = []) {
@@ -83,31 +138,57 @@ async function fixture(t, boundary) {
         if (savingBinding && boundary === "receipt") await gate.wait();
         return result;
       },
-      async closeDatabase() { db.close(); },
+      async closeDatabase() {
+        db.close();
+      },
     });
   }
 
-  const tokens = sub => ({ sub, accessToken: `access-${sub}`, refreshToken: `refresh-${sub}`, nonce: "fixture-nonce" });
+  const tokens = (sub) => ({
+    sub,
+    accessToken: `access-${sub}`,
+    refreshToken: `refresh-${sub}`,
+    nonce: "fixture-nonce",
+  });
   async function reopen(sub = "account-A") {
     await current?.dispose();
-    const credentials = new OidcCredentialStore({
-      findLogins() { return [...logins.values()]; },
-      async addLoginAsync(record) {
-        logins.set(record.username, record);
-        if (boundary === "credential") await gate.wait();
+    const credentials = new OidcCredentialStore(
+      {
+        findLogins() {
+          return [...logins.values()];
+        },
+        async addLoginAsync(record) {
+          logins.set(record.username, record);
+          if (boundary === "credential") await gate.wait();
+        },
+        modifyLogin(_previous, record) {
+          logins.set(record.username, record);
+        },
+        removeLogin(record) {
+          logins.delete(record.username);
+        },
       },
-      modifyLogin(_previous, record) { logins.set(record.username, record); },
-      removeLogin(record) { logins.delete(record.username); },
-    }, (binding, password) => ({
-      origin: new URL(binding.issuer).origin, formActionOrigin: null,
-      httpRealm: credentialRealm(binding), username: binding.sub, password,
-    }));
+      (binding, password) => ({
+        origin: new URL(binding.issuer).origin,
+        formActionOrigin: null,
+        httpRealm: credentialRealm(binding),
+        username: binding.sub,
+        password,
+      }),
+    );
     const store = openStore();
     current = new exports.OidcEngine({ credentials }, store, config, {
-      async login() { return tokens(sub); },
-      async refresh(binding) { refreshes.push(binding.sub); return tokens(binding.sub); },
+      async login() {
+        return tokens(sub);
+      },
+      async refresh(binding) {
+        refreshes.push(binding.sub);
+        return tokens(binding.sub);
+      },
       async cancel() {},
-      async revoke(token) { revocations.push(token); },
+      async revoke(token) {
+        revocations.push(token);
+      },
     });
     await store.open();
     await current.restoreSession();
@@ -117,21 +198,41 @@ async function fixture(t, boundary) {
   function subjectOnDisk() {
     const reader = new DatabaseSync(path, { readOnly: true });
     try {
-      const { active_binding_json: pointer } = reader.prepare("SELECT active_binding_json FROM oidc_meta WHERE singleton=1").get();
+      const { active_binding_json: pointer } = reader
+        .prepare("SELECT active_binding_json FROM oidc_meta WHERE singleton=1")
+        .get();
       return pointer === null ? null : JSON.parse(pointer).sub;
-    } finally { reader.close(); }
+    } finally {
+      reader.close();
+    }
   }
 
   async function holdSignIn(engine) {
     const signingIn = engine.performAccountAction("login");
-    await Promise.race([gate.entered, signingIn.then(() => assert.fail(`sign-in settled before the ${boundary} gate`))]);
+    await Promise.race([
+      gate.entered,
+      signingIn.then(() =>
+        assert.fail(`sign-in settled before the ${boundary} gate`),
+      ),
+    ]);
     return { signingIn };
   }
 
-  return { gate, reopen, holdSignIn, subjectOnDisk, logins, refreshes, revocations, get view() { return view; } };
+  return {
+    gate,
+    reopen,
+    holdSignIn,
+    subjectOnDisk,
+    logins,
+    refreshes,
+    revocations,
+    get view() {
+      return view;
+    },
+  };
 }
 
-test("cancel before binding handoff survives a late credential receipt and engine reopen", async t => {
+test("cancel before binding handoff survives a late credential receipt and engine reopen", async (t) => {
   const f = await fixture(t, "credential");
   const engine = await f.reopen();
   const { signingIn } = await f.holdSignIn(engine);
@@ -156,7 +257,7 @@ test("cancel before binding handoff survives a late credential receipt and engin
 });
 
 for (const boundary of ["commit", "receipt"]) {
-  test(`cancel is withdrawn through the SQLite ${boundary} delay, without breaking logout`, async t => {
+  test(`cancel is withdrawn through the SQLite ${boundary} delay, without breaking logout`, async (t) => {
     const f = await fixture(t, boundary);
     const engine = await f.reopen();
     const { signingIn } = await f.holdSignIn(engine);

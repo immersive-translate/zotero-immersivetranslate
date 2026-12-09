@@ -1,4 +1,8 @@
-export type LoopbackCallbackResult = "received" | "denied" | "invalid" | "failed";
+export type LoopbackCallbackResult =
+  | "received"
+  | "denied"
+  | "invalid"
+  | "failed";
 
 // Hashes cover the exact inline contents below, including surrounding newlines.
 export const callbackReceiptCsp =
@@ -13,19 +17,23 @@ const messages = {
     closeHelp: "You can close this tab.",
     received: {
       title: "Authorization successful",
-      detail: "Return to Zotero’s Account section to check your sign-in status.",
+      detail:
+        "Return to Zotero’s Account section to check your sign-in status.",
     },
     denied: {
       title: "Authorization canceled",
-      detail: "The authorization request was declined. If you still want to sign in, start again in Zotero.",
+      detail:
+        "The authorization request was declined. If you still want to sign in, start again in Zotero.",
     },
     invalid: {
       title: "Sign-in link invalid or expired",
-      detail: "This link could not be used. Return to Zotero and start signing in again.",
+      detail:
+        "This link could not be used. Return to Zotero and start signing in again.",
     },
     failed: {
       title: "Authorization failed",
-      detail: "The sign-in service could not complete authorization. Return to Zotero and try signing in again.",
+      detail:
+        "The sign-in service could not complete authorization. Return to Zotero and try signing in again.",
     },
   },
   "zh-CN": {
@@ -52,7 +60,8 @@ const messages = {
 };
 
 // The bundled addon/content/icons/favicon.png, inlined for the one-shot listener.
-const brandIcon = "data:image/png;base64," +
+const brandIcon =
+  "data:image/png;base64," +
   "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADIklEQVR4XmNggAJnMXXPBSZx6w7YFVw8YFd4iVZ4lXnKrghZkwQmRkYmmN0MtZqeHa98Ov/TEy82" +
   "jd/EwsjEwmAvqupKT4uR7cpUsi1imGUUtWKgHHDYvugqww6bnBOEHPAmZvL/t8kz/r+JnEjVaHrk2fIN5ICThBzw4/it/yDwbf1p3A4I6Pn/OhCCXwHZhMw" +
   "EyVPVAb9vPQc7Egb+vv/y/9vGM/9fh0/A6RisDniTOP3/39efUPC/n7/B5v779hNDDuZTdAfAHPL74WucjsDqAFBckwJgDniXv+D/+8plULz8/5dFh/7///" +
@@ -129,7 +138,10 @@ const script = `
 `;
 
 // Only literals from the selected language and outcome enter the HTML.
-export function renderCallbackReceipt(result: LoopbackCallbackResult, locale: string): string {
+export function renderCallbackReceipt(
+  result: LoopbackCallbackResult,
+  locale: string,
+): string {
   const lang = /^zh(?:-|$)/i.test(locale) ? "zh-CN" : "en";
   const copy = messages[lang];
   const { title, detail } = copy[result];

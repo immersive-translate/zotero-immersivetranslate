@@ -7,7 +7,6 @@
 declare namespace _ZoteroTypes {
   interface Prefs {
     PluginPrefsMap: {
-      "authkey": string;
       "targetLanguage": string;
       "translateMode": string;
       "translateModel": string;

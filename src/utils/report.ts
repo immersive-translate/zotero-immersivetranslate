@@ -1,12 +1,18 @@
 async function sendReport(url: string, body: string): Promise<void> {
-  try { await fetch(url, { method: "POST", body, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" }); }
-  catch { ztoolkit.log("analytics_unavailable"); }
+  try {
+    await fetch(url, {
+      method: "POST",
+      body,
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+    });
+  } catch {
+    ztoolkit.log("analytics_unavailable");
+  }
 }
 import { getInstallInfo } from "./fake_user";
-import {
-  getGMurls,
-  SELF_SERVICE_COLLECT_URL,
-} from "./const";
+import { getGMurls, SELF_SERVICE_COLLECT_URL } from "./const";
 import { version } from "../../package.json";
 
 export interface EventInterface {
@@ -24,11 +30,14 @@ export async function report(key: string, events: EventInterface[]) {
     });
 
     urls.forEach(async (url) => {
-      await sendReport(url, JSON.stringify({
-        client_id: fakeUserId,
-        user_id: fakeUserId,
-        events: formattedEvents,
-      }));
+      await sendReport(
+        url,
+        JSON.stringify({
+          client_id: fakeUserId,
+          user_id: fakeUserId,
+          events: formattedEvents,
+        }),
+      );
     });
 
     reportToSelfService(fakeUserId, formattedEvents);
@@ -47,11 +56,14 @@ function reportToSelfService(fakeUserId: string, events: EventInterface[]) {
       };
       const nonce = Date.now() + (Math.random() * 100).toFixed(0);
 
-      void sendReport(SELF_SERVICE_COLLECT_URL, JSON.stringify({
-        nonce,
-        subject: "user_behaviour",
-        logs: [JSON.stringify(params)],
-      }));
+      void sendReport(
+        SELF_SERVICE_COLLECT_URL,
+        JSON.stringify({
+          nonce,
+          subject: "user_behaviour",
+          logs: [JSON.stringify(params)],
+        }),
+      );
     });
   } catch (error) {
     ztoolkit.log(`report self service error`, error);

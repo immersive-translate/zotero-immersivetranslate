@@ -8,15 +8,12 @@ function initTasks() {
   );
 }
 
-
 function getTaskKeys(): string[] {
   return addon.data.task.data?.getKeys() || [];
 }
 
-
 function getTaskText(keyName: string): unknown {
   return addon.data.task.data?.getValue(keyName);
 }
-
 
 export { getTaskKeys, getTaskText, initTasks };

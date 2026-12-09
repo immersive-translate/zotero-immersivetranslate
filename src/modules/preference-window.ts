@@ -11,7 +11,11 @@ import {
   layoutModelOptions,
 } from "../config";
 import type { Language } from "./language/types";
-import { bindAccountPane, renderAccountPane, type AccountAction } from "./oidc/account-pane";
+import {
+  bindAccountPane,
+  renderAccountPane,
+  type AccountAction,
+} from "./oidc/account-pane";
 import { engine } from "./oidc/engine";
 import {
   DEFAULT_SHORTCUTS,
@@ -62,14 +66,20 @@ export function registerPrefsScripts(window: Window) {
         account.updatePreferences(window);
         void account.session.refreshProfile();
       } catch {
-        renderAccountPane(doc, { status: "", error: getString("oidc-engine-unavailable") });
+        renderAccountPane(doc, {
+          status: "",
+          error: getString("oidc-engine-unavailable"),
+        });
       }
     },
     onSearchShow: () => {
       try {
         engine().updatePreferences(window);
       } catch {
-        renderAccountPane(doc, { status: "", error: getString("oidc-engine-unavailable") });
+        renderAccountPane(doc, {
+          status: "",
+          error: getString("oidc-engine-unavailable"),
+        });
       }
     },
     onExpiry: () => {
@@ -81,18 +91,23 @@ export function registerPrefsScripts(window: Window) {
       }
     },
   });
-  window.addEventListener("unload", () => {
-    listeners.abort();
-    if (addon.data.prefsWindows.get(window)?.listeners === listeners) {
-      addon.data.prefsWindows.delete(window);
-    }
-  }, { once: true, signal });
+  window.addEventListener(
+    "unload",
+    () => {
+      listeners.abort();
+      if (addon.data.prefsWindows.get(window)?.listeners === listeners) {
+        addon.data.prefsWindows.delete(window);
+      }
+    },
+    { once: true, signal },
+  );
   buildPrefsPane(doc, signal);
   bindPrefEvents(window, signal);
 }
 
 export function disposePrefsScripts() {
-  for (const { listeners } of addon.data.prefsWindows.values()) listeners.abort();
+  for (const { listeners } of addon.data.prefsWindows.values())
+    listeners.abort();
   addon.data.prefsWindows.clear();
 }
 
@@ -378,12 +393,16 @@ function bindPrefEvents(window: Window, signal: AbortSignal) {
   const doc = window.document;
   bindShortcutPrefEvents(doc, signal);
   const bind = (action: AccountAction, event: "command" | "click") => {
-    doc.getElementById(`oidc-${action}`)?.addEventListener(event, () => {
-      const accountEngine = engine();
-      if (accountEngine.accountAction !== action) return;
-      if (action === "logout" && !confirmSignOut(window)) return;
-      if (!signal.aborted) void accountEngine.performAccountAction(action);
-    }, { signal });
+    doc.getElementById(`oidc-${action}`)?.addEventListener(
+      event,
+      () => {
+        const accountEngine = engine();
+        if (accountEngine.accountAction !== action) return;
+        if (action === "logout" && !confirmSignOut(window)) return;
+        if (!signal.aborted) void accountEngine.performAccountAction(action);
+      },
+      { signal },
+    );
   };
   bind("login", "command");
   bind("cancel", "command");
@@ -397,17 +416,19 @@ function confirmSignOut(window: Window): boolean {
     (prompt.BUTTON_POS_0! * prompt.BUTTON_TITLE_IS_STRING!) |
     (prompt.BUTTON_POS_1! * prompt.BUTTON_TITLE_CANCEL!) |
     prompt.BUTTON_POS_1_DEFAULT!;
-  return prompt.confirmEx(
-    window as unknown as mozIDOMWindowProxy,
-    getString("oidc-account-sign-out-title"),
-    getString("oidc-account-sign-out-message"),
-    buttons,
-    getString("oidc-account-sign-out-confirm"),
-    "",
-    "",
-    "",
-    { value: false },
-  ) === 0;
+  return (
+    prompt.confirmEx(
+      window as unknown as mozIDOMWindowProxy,
+      getString("oidc-account-sign-out-title"),
+      getString("oidc-account-sign-out-message"),
+      buttons,
+      getString("oidc-account-sign-out-confirm"),
+      "",
+      "",
+      "",
+      { value: false },
+    ) === 0
+  );
 }
 
 function bindShortcutPrefEvents(doc: Document, signal: AbortSignal) {
@@ -440,26 +461,45 @@ function bindShortcutPrefEvents(doc: Document, signal: AbortSignal) {
       DEFAULT_SHORTCUTS[shortcutInput.prefKey],
     );
 
-    input.addEventListener("keydown", (event) => {
-      const keyboardEvent = event as KeyboardEvent;
-      if (keyboardEvent.key === "Backspace" || keyboardEvent.key === "Delete") {
-        return;
-      }
-      keyboardEvent.preventDefault();
-      const shortcutValue = normalizeShortcutFromInputEvent(keyboardEvent);
-      if (shortcutValue) {
-        input.value = shortcutValue;
+    input.addEventListener(
+      "keydown",
+      (event) => {
+        const keyboardEvent = event as KeyboardEvent;
+        if (
+          keyboardEvent.key === "Backspace" ||
+          keyboardEvent.key === "Delete"
+        ) {
+          return;
+        }
+        keyboardEvent.preventDefault();
+        const shortcutValue = normalizeShortcutFromInputEvent(keyboardEvent);
+        if (shortcutValue) {
+          input.value = shortcutValue;
+          saveShortcutPref(shortcutInput, input);
+        }
+      },
+      { signal },
+    );
+    input.addEventListener(
+      "change",
+      () => saveShortcutPref(shortcutInput, input),
+      { signal },
+    );
+    input.addEventListener(
+      "input",
+      () => saveShortcutPref(shortcutInput, input),
+      { signal },
+    );
+    resetButton.addEventListener(
+      "command",
+      () => {
+        input.value = formatShortcutForDisplay(
+          DEFAULT_SHORTCUTS[shortcutInput.prefKey],
+        );
         saveShortcutPref(shortcutInput, input);
-      }
-    }, { signal });
-    input.addEventListener("change", () => saveShortcutPref(shortcutInput, input), { signal });
-    input.addEventListener("input", () => saveShortcutPref(shortcutInput, input), { signal });
-    resetButton.addEventListener("command", () => {
-      input.value = formatShortcutForDisplay(
-        DEFAULT_SHORTCUTS[shortcutInput.prefKey],
-      );
-      saveShortcutPref(shortcutInput, input);
-    }, { signal });
+      },
+      { signal },
+    );
   });
 }
 
@@ -477,17 +517,26 @@ function saveShortcutPref(
   );
   if (normalizedValue !== "" && normalizedValue === otherValue) {
     input.value = formatShortcutForDisplay(getPref(shortcutInput.prefKey));
-    setShortcutFeedback(input.ownerDocument, getString("pref-shortcut-duplicate-error"));
+    setShortcutFeedback(
+      input.ownerDocument,
+      getString("pref-shortcut-duplicate-error"),
+    );
     return;
   }
   if (isBareShiftLetterShortcut(normalizedValue)) {
     input.value = formatShortcutForDisplay(getPref(shortcutInput.prefKey));
-    setShortcutFeedback(input.ownerDocument, getString("pref-shortcut-native-conflict-error"));
+    setShortcutFeedback(
+      input.ownerDocument,
+      getString("pref-shortcut-native-conflict-error"),
+    );
     return;
   }
   input.value = formatShortcutForDisplay(normalizedValue);
   setPref(shortcutInput.prefKey, normalizedValue);
-  setShortcutFeedback(input.ownerDocument, getString("pref-shortcut-conflict-guidance"));
+  setShortcutFeedback(
+    input.ownerDocument,
+    getString("pref-shortcut-conflict-guidance"),
+  );
 }
 
 function setShortcutFeedback(doc: Document | null, message: string) {
