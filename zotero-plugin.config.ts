@@ -55,7 +55,8 @@ function oidcRelease() {
     typeof data.client_id !== "string" ||
     !data.client_id ||
     !("scope" in data) ||
-    data.scope !== "openid offline_access account:read babeldoc:use" ||
+    data.scope !==
+      "openid offline_access account:read pdf-translate:submit pdf-translate:read" ||
     !("token_endpoint_auth_method" in data) ||
     data.token_endpoint_auth_method !== "none" ||
     !("redirect_uris" in data) ||

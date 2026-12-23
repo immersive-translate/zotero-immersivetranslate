@@ -120,4 +120,4 @@
 
 ## 贡献
 
-构建插件时，OIDC 注册配置的 `audience` 数组需包含 `imt:babeldoc-pdf`。完整配置见 [贡献指南](CONTRIBUTING.md)。
+构建插件时，OIDC 注册配置的 `audience` 数组需包含 `imt:api`，且 `scope` 为 `openid offline_access account:read pdf-translate:submit pdf-translate:read`。完整配置见 [贡献指南](CONTRIBUTING.md)。
