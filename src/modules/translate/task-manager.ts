@@ -22,7 +22,11 @@ export async function showTaskManager() {
     const windowArgs = {
       _initPromise: Zotero.Promise.defer(),
     };
-    const win = Zotero.getMainWindow().openDialog(
+    const mainWindow = Zotero.getMainWindow();
+    if (!mainWindow) {
+      return;
+    }
+    const win = mainWindow.openDialog(
       `chrome://${config.addonRef}/content/taskManager.xhtml`,
       `${config.addonRef}-taskManager`,
       `chrome,centerscreen,resizable,status,dialog=no`,

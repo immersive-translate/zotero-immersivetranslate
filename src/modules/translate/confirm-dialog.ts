@@ -226,7 +226,13 @@ export async function showConfirmationDialog(
     .addButton(getString("confirm-yes"), "confirm")
     .addButton(getString("confirm-cancel"), "cancel")
     .setDialogData(dialogData)
-    .open(getString("confirm-title"));
+    .open(getString("confirm-title"), {
+      width: 420,
+      height: 460,
+      centerscreen: true,
+      resizable: true,
+      fitContent: false,
+    });
 
   addon.data.dialog = dialogHelper;
   await dialogData.unloadLock.promise;

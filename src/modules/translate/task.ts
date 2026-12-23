@@ -148,7 +148,7 @@ async function getTranslationTasksByIds(
 
 // get translation tasks from selected items
 async function getTranslationTasks(): Promise<TranslationTaskData[]> {
-  const selectedItems = Zotero.getActiveZoteroPane().getSelectedItems();
+  const selectedItems = Zotero.getActiveZoteroPane()?.getSelectedItems() ?? [];
   const tasks: TranslationTaskData[] = [];
 
   for (const item of selectedItems) {

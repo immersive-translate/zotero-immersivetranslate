@@ -4,9 +4,12 @@ import {
   registerPrefsScripts,
 } from "./modules/preference-window";
 import { registerShortcuts } from "./modules/shortcuts";
-import { createZToolkit } from "./utils/ztoolkit";
 import { registerMenu, registerWindowMenu } from "./modules/menu";
-import { registerToolbar } from "./modules/toolbar";
+import {
+  type LibraryViewLike,
+  registerToolbar,
+  unregisterToolbar,
+} from "./modules/toolbar";
 import { registerNotifier } from "./modules/notify";
 import {
   addTasksToQueue,
@@ -30,6 +33,8 @@ async function onStartup() {
     Zotero.unlockPromise,
     Zotero.uiReadyPromise,
   ]);
+
+  ztoolkit.basicOptions.log.disableConsole = false;
 
   initLocale();
 
@@ -59,15 +64,16 @@ async function onStartup() {
 }
 
 async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  // Create ztoolkit for every window
-  addon.data.ztoolkit = createZToolkit();
-  ztoolkit.basicOptions.log.disableConsole = false;
+  if (!addon.data.alive || win.closed) {
+    return;
+  }
   // @ts-ignore This is a moz feature
   win.MozXULElement.insertFTLIfNeeded(
     `${addon.data.config.addonRef}-mainWindow.ftl`,
   );
 
   const popupWin = new ztoolkit.ProgressWindow(addon.data.config.addonName, {
+    window: win,
     closeOnClick: true,
     closeTime: -1,
   })
@@ -79,6 +85,10 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
     .show();
 
   await Zotero.Promise.delay(1000);
+  if (!addon.data.alive || win.closed) {
+    popupWin.close();
+    return;
+  }
   popupWin.changeLine({
     progress: 30,
     text: `[30%] ${getString("startup-begin")}`,
@@ -88,9 +98,24 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
 
   registerWindowMenu(win.document);
 
-  registerToolbar();
+  const libraryViews = (win as any).ZoteroPane?.libraryViews as
+    | LibraryViewLike[]
+    | undefined;
+  if (Array.isArray(libraryViews)) {
+    libraryViews.forEach((libraryView) => {
+      if (libraryView?.loaded !== false) {
+        registerToolbar(win.document, libraryView);
+      }
+    });
+  } else {
+    registerToolbar(win.document);
+  }
 
   await Zotero.Promise.delay(1000);
+  if (!addon.data.alive || win.closed) {
+    popupWin.close();
+    return;
+  }
 
   popupWin.changeLine({
     progress: 100,
@@ -101,7 +126,27 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
 
 async function onMainWindowUnload(win: Window): Promise<void> {
   removeKnownMenuElements(win.document);
-  ztoolkit.unregisterAll();
+  unregisterToolbar(win.document);
+}
+
+async function onLibraryViewLoad(
+  win: _ZoteroTypes.MainWindow,
+  libraryView: LibraryViewLike,
+): Promise<void> {
+  if (!addon.data.alive || win.closed || libraryView?.loaded === false) {
+    return;
+  }
+  registerToolbar(win.document, libraryView);
+}
+
+async function onLibraryViewUnload(
+  win: _ZoteroTypes.MainWindow,
+  libraryView: LibraryViewLike,
+): Promise<void> {
+  if (win.closed) {
+    return;
+  }
+  unregisterToolbar(win.document, libraryView);
 }
 
 function onShutdown(): void {
@@ -109,6 +154,7 @@ function onShutdown(): void {
   saveTranslationData();
   Zotero.getMainWindows?.().forEach((win) => {
     removeKnownMenuElements(win.document);
+    unregisterToolbar(win.document);
   });
   ztoolkit.unregisterAll();
   // Remove addon object
@@ -225,6 +271,8 @@ export default {
   onShutdown,
   onMainWindowLoad,
   onMainWindowUnload,
+  onLibraryViewLoad,
+  onLibraryViewUnload,
   onNotify,
   onPrefsEvent,
   onShortcuts,

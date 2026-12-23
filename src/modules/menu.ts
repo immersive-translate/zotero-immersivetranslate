@@ -19,6 +19,7 @@ export function registerMenu(doc: Document) {
       label: getString("menuitem-translate"),
       image: menuIcon,
       class: "menuitem-iconic",
+      style: `--menuitem-icon: url("${menuIcon}"); list-style-image: url("${menuIcon}");`,
     },
     listeners: [
       {

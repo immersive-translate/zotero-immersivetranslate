@@ -28,5 +28,11 @@ export function showDialog({
       },
     })
     .addButton(getString("confirm-yes"), "confirm")
-    .open(title);
+    .open(title, {
+      width: 360,
+      height: 190,
+      centerscreen: true,
+      resizable: true,
+      fitContent: false,
+    });
 }

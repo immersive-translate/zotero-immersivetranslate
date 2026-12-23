@@ -396,7 +396,13 @@ async function showNetworkIssueDialog() {
         .addButton(getString("confirm-yes"), "confirm")
         .addButton(getString("network-slow-dont-remind"), "dontRemind")
         .setDialogData(dialogData)
-        .open(getString("network-slow-title"));
+        .open(getString("network-slow-title"), {
+          width: 380,
+          height: 240,
+          centerscreen: true,
+          resizable: true,
+          fitContent: false,
+        });
 
       addon.data.dialog = dialogHelper;
       await dialogData.unloadLock.promise;
