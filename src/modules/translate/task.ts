@@ -9,6 +9,7 @@ import { getString } from "../../utils/locale";
 import { showDialog } from "../../utils/dialog";
 import { Language } from "../language/types";
 import { report } from "../../utils/report";
+import { findReaderForWindow, resolveMainWindow } from "../../utils/window";
 
 const ATTR_TAG = "BabelDOC_translated";
 
@@ -51,12 +52,9 @@ async function validateTranslationAuth(): Promise<boolean> {
   return true;
 }
 
-export async function addTasksToQueue() {
-  if (!(await validateTranslationAuth())) {
-    return;
-  }
-
-  await addTasksToQueueFromTasks(await getTranslationTasks());
+export async function addTasksToQueue(sourceWin?: Window | null) {
+  const selectedItemIds = getSelectedItemIds(sourceWin);
+  await addTasksToQueueByIds(selectedItemIds);
 }
 
 export async function addTasksToQueueByIds(ids: number[]) {
@@ -146,23 +144,39 @@ async function getTranslationTasksByIds(
   return tasks;
 }
 
-// get translation tasks from selected items
-async function getTranslationTasks(): Promise<TranslationTaskData[]> {
-  const selectedItems = Zotero.getActiveZoteroPane().getSelectedItems();
-  const tasks: TranslationTaskData[] = [];
-
-  for (const item of selectedItems) {
-    try {
-      const itemTasks = await processItemForTranslation(item);
-      tasks.push(...itemTasks);
-    } catch (error) {
-      ztoolkit.log(`Error processing selected item ${item.id}:`, error);
-      continue;
+function getSelectedItemIds(sourceWin?: Window | null): number[] {
+  if (sourceWin) {
+    const mainWin = resolveMainWindow(sourceWin);
+    if (mainWin) {
+      const zoteroPane = (mainWin as any).ZoteroPane;
+      if (!zoteroPane) {
+        return [];
+      }
+      try {
+        return (zoteroPane.getSelectedItems?.() ?? []).map(
+          (item: Zotero.Item) => item.id,
+        );
+      } catch (error) {
+        ztoolkit.log("Error getting selected items from window:", error);
+        return [];
+      }
     }
+
+    const reader = findReaderForWindow(sourceWin);
+    if (typeof reader?.itemID === "number") {
+      return [reader.itemID];
+    }
+    return [];
   }
 
-  ztoolkit.log("Found tasks (after refined deduplication):", tasks);
-  return tasks;
+  try {
+    return (Zotero.getActiveZoteroPane()?.getSelectedItems() ?? []).map(
+      (item) => item.id,
+    );
+  } catch (error) {
+    ztoolkit.log("Error getting selected items from active pane:", error);
+    return [];
+  }
 }
 
 function getConfirmationArticleInfo(

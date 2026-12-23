@@ -7,6 +7,7 @@ import { getString } from "../../utils/locale";
 import { getPref, setPref } from "../../utils/prefs";
 import { getLanguageOptions } from "../language";
 import { checkIsCN } from "../../utils/cn";
+import { attachDialogOverflowGuard } from "../../utils/dialog";
 import type { Language } from "../language/types";
 
 export type ConfirmationArticleInfo = {
@@ -224,9 +225,16 @@ export async function showConfirmationDialog(
       false,
     )
     .addButton(getString("confirm-yes"), "confirm")
-    .addButton(getString("confirm-cancel"), "cancel")
-    .setDialogData(dialogData)
-    .open(getString("confirm-title"));
+    .addButton(getString("confirm-cancel"), "cancel");
+
+  attachDialogOverflowGuard(dialogData, () => dialogHelper.window);
+  dialogHelper.setDialogData(dialogData).open(getString("confirm-title"), {
+    width: 420,
+    height: 460,
+    centerscreen: true,
+    resizable: true,
+    fitContent: false,
+  });
 
   addon.data.dialog = dialogHelper;
   await dialogData.unloadLock.promise;

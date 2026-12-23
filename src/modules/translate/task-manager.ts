@@ -1,4 +1,4 @@
-import { isWindowAlive } from "../../utils/window";
+import { isWindowAlive, resolveMainWindow } from "../../utils/window";
 import { config } from "../../../package.json";
 import { getString } from "../../utils/locale";
 import { saveTranslationData } from "./persistence";
@@ -13,7 +13,7 @@ import { APP_SITE_URL, TEST_APP_SITE_URL } from "../../utils/const";
 /**
  * 显示翻译任务列表的弹窗
  */
-export async function showTaskManager() {
+export async function showTaskManager(sourceWin?: Window | null) {
   // 创建对话框
   if (isWindowAlive(addon.data.task.window)) {
     addon.data.task.window?.focus();
@@ -22,7 +22,18 @@ export async function showTaskManager() {
     const windowArgs = {
       _initPromise: Zotero.Promise.defer(),
     };
-    const win = Zotero.getMainWindow().openDialog(
+    const candidateWin =
+      resolveMainWindow(sourceWin) ??
+      (sourceWin as _ZoteroTypes.MainWindow | null | undefined);
+    const mainWindow =
+      isWindowAlive(candidateWin) &&
+      typeof candidateWin.openDialog === "function"
+        ? candidateWin
+        : Zotero.getMainWindow();
+    if (!mainWindow) {
+      return;
+    }
+    const win = mainWindow.openDialog(
       `chrome://${config.addonRef}/content/taskManager.xhtml`,
       `${config.addonRef}-taskManager`,
       `chrome,centerscreen,resizable,status,dialog=no`,

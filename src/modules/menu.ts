@@ -19,11 +19,12 @@ export function registerMenu(doc: Document) {
       label: getString("menuitem-translate"),
       image: menuIcon,
       class: "menuitem-iconic",
+      style: `--menuitem-icon: url("${menuIcon}"); list-style-image: url("${menuIcon}");`,
     },
     listeners: [
       {
         type: "command",
-        listener: () => addon.hooks.onTranslate(),
+        listener: () => addon.hooks.onTranslate(doc.defaultView),
       },
     ],
   });
@@ -52,7 +53,7 @@ export function registerWindowMenu(doc: Document) {
     listeners: [
       {
         type: "command",
-        listener: () => addon.hooks.onViewTranslationTasks(),
+        listener: () => addon.hooks.onViewTranslationTasks(doc.defaultView),
       },
     ],
   });

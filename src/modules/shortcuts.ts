@@ -1,4 +1,5 @@
 import { getPref } from "../utils/prefs";
+import { resolveDedupeWindow } from "../utils/window";
 
 type ShortcutAction = "translate" | "showTaskManager";
 type ShortcutPrefKey = "shortcutTranslate" | "shortcutTaskManager";
@@ -16,6 +17,16 @@ const ACTION_SHORTCUT_PREFS: Record<ShortcutAction, ShortcutPrefKey> = {
   translate: "shortcutTranslate",
   showTaskManager: "shortcutTaskManager",
 };
+
+const SHORTCUT_DEDUPE_WINDOW_MS = 250;
+const lastShortcutByWindow = new WeakMap<
+  Window,
+  { action: ShortcutAction; timestamp: number }
+>();
+let lastFallbackShortcut: {
+  action: ShortcutAction;
+  timestamp: number;
+} | null = null;
 
 export function registerShortcuts() {
   ztoolkit.Keyboard.register((ev, data) => {
@@ -44,7 +55,26 @@ export function registerShortcuts() {
     if (!action) {
       return;
     }
-    addon.hooks.onShortcuts(action);
+    const sourceWin = ev.view ?? (ev.currentTarget as Window | null) ?? null;
+    const dedupeWin = resolveDedupeWindow(sourceWin);
+    const now = Date.now();
+    const previous = dedupeWin
+      ? lastShortcutByWindow.get(dedupeWin)
+      : lastFallbackShortcut;
+    if (
+      previous &&
+      previous.action === action &&
+      now - previous.timestamp < SHORTCUT_DEDUPE_WINDOW_MS
+    ) {
+      return;
+    }
+    const entry = { action, timestamp: now };
+    if (dedupeWin) {
+      lastShortcutByWindow.set(dedupeWin, entry);
+    } else {
+      lastFallbackShortcut = entry;
+    }
+    addon.hooks.onShortcuts(action, sourceWin);
   });
 }
 
