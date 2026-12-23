@@ -1,4 +1,4 @@
-import { isWindowAlive } from "../../utils/window";
+import { isWindowAlive, resolveMainWindow } from "../../utils/window";
 import { config } from "../../../package.json";
 import { getString } from "../../utils/locale";
 import { saveTranslationData } from "./persistence";
@@ -23,13 +23,10 @@ export async function showTaskManager(sourceWin?: Window | null) {
       _initPromise: Zotero.Promise.defer(),
     };
     const candidateWin =
-      ((sourceWin as any)?.browsingContext?.topChromeWindow as
-        | _ZoteroTypes.MainWindow
-        | undefined) ??
+      resolveMainWindow(sourceWin) ??
       (sourceWin as _ZoteroTypes.MainWindow | null | undefined);
     const mainWindow =
-      candidateWin &&
-      !candidateWin.closed &&
+      isWindowAlive(candidateWin) &&
       typeof candidateWin.openDialog === "function"
         ? candidateWin
         : Zotero.getMainWindow();

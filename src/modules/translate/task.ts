@@ -9,6 +9,7 @@ import { getString } from "../../utils/locale";
 import { showDialog } from "../../utils/dialog";
 import { Language } from "../language/types";
 import { report } from "../../utils/report";
+import { findReaderForWindow, resolveMainWindow } from "../../utils/window";
 
 const ATTR_TAG = "BabelDOC_translated";
 
@@ -143,92 +144,39 @@ async function getTranslationTasksByIds(
   return tasks;
 }
 
-function resolveTriggeringMainWindow(
-  sourceWin?: Window | null,
-): _ZoteroTypes.MainWindow | null {
-  if (!sourceWin) {
-    return null;
-  }
-
-  let current: Window | null | undefined = sourceWin;
-  const visited = new Set<Window>();
-  while (current && !visited.has(current)) {
-    visited.add(current);
-    if ((current as any).ZoteroPane) {
-      return current as _ZoteroTypes.MainWindow;
-    }
-    const topChrome = (current as any).browsingContext?.topChromeWindow as
-      | Window
-      | undefined;
-    if (topChrome && topChrome !== current) {
-      current = topChrome;
-      continue;
-    }
-    if (current.parent && current.parent !== current) {
-      current = current.parent;
-      continue;
-    }
-    break;
-  }
-
-  const readers = (Zotero.Reader as any)?._readers as any[] | undefined;
-  if (Array.isArray(readers)) {
-    for (const reader of readers) {
-      if (
-        reader?._iframeWindow === sourceWin ||
-        reader?._internalReader?._primaryView?._iframeWindow === sourceWin
-      ) {
-        const readerWin = reader?._window as
-          | _ZoteroTypes.MainWindow
-          | undefined;
-        if (readerWin && (readerWin as any).ZoteroPane) {
-          return readerWin;
-        }
-      }
-    }
-  }
-
-  return null;
-}
-
-function isLibraryTabSelected(mainWin: _ZoteroTypes.MainWindow): boolean {
-  const tabs = (mainWin as any).Zotero_Tabs;
-  if (!tabs) {
-    return true;
-  }
-  if (typeof tabs.selectedIsLibrary === "boolean") {
-    return tabs.selectedIsLibrary;
-  }
-  if (typeof tabs.selectedType === "string") {
-    return tabs.selectedType === "library";
-  }
-  return true;
-}
-
 function getSelectedItemIds(sourceWin?: Window | null): number[] {
   if (sourceWin) {
-    const mainWin = resolveTriggeringMainWindow(sourceWin);
-    if (!mainWin) {
-      return [];
+    const mainWin = resolveMainWindow(sourceWin);
+    if (mainWin) {
+      const zoteroPane = (mainWin as any).ZoteroPane;
+      if (!zoteroPane) {
+        return [];
+      }
+      try {
+        return (zoteroPane.getSelectedItems?.() ?? []).map(
+          (item: Zotero.Item) => item.id,
+        );
+      } catch (error) {
+        ztoolkit.log("Error getting selected items from window:", error);
+        return [];
+      }
     }
-    const zoteroPane = (mainWin as any).ZoteroPane;
-    if (!zoteroPane) {
-      return [];
+
+    const reader = findReaderForWindow(sourceWin);
+    if (typeof reader?.itemID === "number") {
+      return [reader.itemID];
     }
-    if ("libraryView" in zoteroPane && !zoteroPane.libraryView) {
-      return [];
-    }
-    if (!isLibraryTabSelected(mainWin)) {
-      return [];
-    }
-    return (zoteroPane.getSelectedItems?.() ?? []).map(
-      (item: Zotero.Item) => item.id,
-    );
+    return [];
   }
 
-  return (Zotero.getActiveZoteroPane()?.getSelectedItems() ?? []).map(
-    (item) => item.id,
-  );
+  try {
+    return (Zotero.getActiveZoteroPane()?.getSelectedItems() ?? []).map(
+      (item) => item.id,
+    );
+  } catch (error) {
+    ztoolkit.log("Error getting selected items from active pane:", error);
+    return [];
+  }
 }
 
 function getConfirmationArticleInfo(

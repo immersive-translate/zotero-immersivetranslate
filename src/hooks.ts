@@ -26,6 +26,13 @@ import { showTaskManager } from "./modules/translate/task-manager";
 import { initTasks } from "./modules/translate/store";
 import { getPref } from "./utils/prefs";
 import { removeKnownMenuElements } from "./utils/menu";
+import { isWindowAlive } from "./utils/window";
+
+function ensureLocaleInitialized(): void {
+  if (!addon.data.locale) {
+    initLocale();
+  }
+}
 
 async function onStartup() {
   await Promise.all([
@@ -36,7 +43,7 @@ async function onStartup() {
 
   ztoolkit.basicOptions.log.disableConsole = false;
 
-  initLocale();
+  ensureLocaleInitialized();
 
   registerPrefs();
 
@@ -64,9 +71,10 @@ async function onStartup() {
 }
 
 async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  if (!addon.data.alive || win.closed) {
+  if (!addon.data.alive || !isWindowAlive(win)) {
     return;
   }
+  ensureLocaleInitialized();
   // @ts-ignore This is a moz feature
   win.MozXULElement.insertFTLIfNeeded(
     `${addon.data.config.addonRef}-mainWindow.ftl`,
@@ -85,8 +93,12 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
     .show();
 
   await Zotero.Promise.delay(1000);
-  if (!addon.data.alive || win.closed) {
-    popupWin.close();
+  if (!addon.data.alive || !isWindowAlive(win)) {
+    try {
+      popupWin.close();
+    } catch {
+      // Window may already be closed or torn down
+    }
     return;
   }
   popupWin.changeLine({
@@ -112,8 +124,12 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
   }
 
   await Zotero.Promise.delay(1000);
-  if (!addon.data.alive || win.closed) {
-    popupWin.close();
+  if (!addon.data.alive || !isWindowAlive(win)) {
+    try {
+      popupWin.close();
+    } catch {
+      // Window may already be closed or torn down
+    }
     return;
   }
 
@@ -125,6 +141,9 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
+  if (!win || Components.utils.isDeadWrapper(win) || !win.document) {
+    return;
+  }
   removeKnownMenuElements(win.document);
   unregisterToolbar(win.document);
 }
@@ -133,9 +152,14 @@ async function onLibraryViewLoad(
   win: _ZoteroTypes.MainWindow,
   libraryView: LibraryViewLike,
 ): Promise<void> {
-  if (!addon.data.alive || win.closed || libraryView?.loaded === false) {
+  if (
+    !addon.data.alive ||
+    !isWindowAlive(win) ||
+    libraryView?.loaded === false
+  ) {
     return;
   }
+  ensureLocaleInitialized();
   registerToolbar(win.document, libraryView);
 }
 
@@ -143,7 +167,7 @@ async function onLibraryViewUnload(
   win: _ZoteroTypes.MainWindow,
   libraryView: LibraryViewLike,
 ): Promise<void> {
-  if (win.closed) {
+  if (!isWindowAlive(win)) {
     return;
   }
   unregisterToolbar(win.document, libraryView);
@@ -153,6 +177,9 @@ function onShutdown(): void {
   // 关闭前保存翻译数据
   saveTranslationData();
   Zotero.getMainWindows?.().forEach((win) => {
+    if (!win || Components.utils.isDeadWrapper(win) || !win.document) {
+      return;
+    }
     removeKnownMenuElements(win.document);
     unregisterToolbar(win.document);
   });

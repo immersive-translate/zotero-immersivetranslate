@@ -15,10 +15,10 @@ function getToolbarAnchor(
   doc: Document,
   libraryView?: LibraryViewLike,
 ): Element | null {
-  return (
-    libraryView?.getElement?.(TOOLBAR_ANCHOR_ID) ??
-    doc.getElementById(TOOLBAR_ANCHOR_ID)
-  );
+  if (libraryView) {
+    return libraryView.getElement?.(TOOLBAR_ANCHOR_ID) ?? null;
+  }
+  return doc.getElementById(TOOLBAR_ANCHOR_ID);
 }
 
 function getToolbarButtonId(anchor: Element): string {
