@@ -13,7 +13,7 @@ import { APP_SITE_URL, TEST_APP_SITE_URL } from "../../utils/const";
 /**
  * 显示翻译任务列表的弹窗
  */
-export async function showTaskManager() {
+export async function showTaskManager(sourceWin?: Window | null) {
   // 创建对话框
   if (isWindowAlive(addon.data.task.window)) {
     addon.data.task.window?.focus();
@@ -22,7 +22,17 @@ export async function showTaskManager() {
     const windowArgs = {
       _initPromise: Zotero.Promise.defer(),
     };
-    const mainWindow = Zotero.getMainWindow();
+    const candidateWin =
+      ((sourceWin as any)?.browsingContext?.topChromeWindow as
+        | _ZoteroTypes.MainWindow
+        | undefined) ??
+      (sourceWin as _ZoteroTypes.MainWindow | null | undefined);
+    const mainWindow =
+      candidateWin &&
+      !candidateWin.closed &&
+      typeof candidateWin.openDialog === "function"
+        ? candidateWin
+        : Zotero.getMainWindow();
     if (!mainWindow) {
       return;
     }

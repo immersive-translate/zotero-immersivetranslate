@@ -17,6 +17,10 @@ const ACTION_SHORTCUT_PREFS: Record<ShortcutAction, ShortcutPrefKey> = {
   showTaskManager: "shortcutTaskManager",
 };
 
+const SHORTCUT_DEDUPE_WINDOW_MS = 250;
+let lastShortcutAction: ShortcutAction | null = null;
+let lastShortcutTimestamp = 0;
+
 export function registerShortcuts() {
   ztoolkit.Keyboard.register((ev, data) => {
     if (data.type !== "keydown" || ev.repeat) {
@@ -44,7 +48,17 @@ export function registerShortcuts() {
     if (!action) {
       return;
     }
-    addon.hooks.onShortcuts(action);
+    const now = Date.now();
+    if (
+      lastShortcutAction === action &&
+      now - lastShortcutTimestamp < SHORTCUT_DEDUPE_WINDOW_MS
+    ) {
+      return;
+    }
+    lastShortcutAction = action;
+    lastShortcutTimestamp = now;
+    const sourceWin = ev.view ?? (ev.currentTarget as Window | null) ?? null;
+    addon.hooks.onShortcuts(action, sourceWin);
   });
 }
 

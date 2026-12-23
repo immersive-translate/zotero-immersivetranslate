@@ -49,7 +49,7 @@ export function registerToolbar(doc: Document, libraryView?: LibraryViewLike) {
       {
         type: "click",
         listener: () => {
-          showTaskManager();
+          showTaskManager(doc.defaultView);
         },
       },
     ],

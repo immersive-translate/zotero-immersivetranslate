@@ -51,12 +51,9 @@ async function validateTranslationAuth(): Promise<boolean> {
   return true;
 }
 
-export async function addTasksToQueue() {
-  if (!(await validateTranslationAuth())) {
-    return;
-  }
-
-  await addTasksToQueueFromTasks(await getTranslationTasks());
+export async function addTasksToQueue(sourceWin?: Window | null) {
+  const selectedItemIds = getSelectedItemIds(sourceWin);
+  await addTasksToQueueByIds(selectedItemIds);
 }
 
 export async function addTasksToQueueByIds(ids: number[]) {
@@ -146,23 +143,92 @@ async function getTranslationTasksByIds(
   return tasks;
 }
 
-// get translation tasks from selected items
-async function getTranslationTasks(): Promise<TranslationTaskData[]> {
-  const selectedItems = Zotero.getActiveZoteroPane()?.getSelectedItems() ?? [];
-  const tasks: TranslationTaskData[] = [];
+function resolveTriggeringMainWindow(
+  sourceWin?: Window | null,
+): _ZoteroTypes.MainWindow | null {
+  if (!sourceWin) {
+    return null;
+  }
 
-  for (const item of selectedItems) {
-    try {
-      const itemTasks = await processItemForTranslation(item);
-      tasks.push(...itemTasks);
-    } catch (error) {
-      ztoolkit.log(`Error processing selected item ${item.id}:`, error);
+  let current: Window | null | undefined = sourceWin;
+  const visited = new Set<Window>();
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    if ((current as any).ZoteroPane) {
+      return current as _ZoteroTypes.MainWindow;
+    }
+    const topChrome = (current as any).browsingContext?.topChromeWindow as
+      | Window
+      | undefined;
+    if (topChrome && topChrome !== current) {
+      current = topChrome;
       continue;
+    }
+    if (current.parent && current.parent !== current) {
+      current = current.parent;
+      continue;
+    }
+    break;
+  }
+
+  const readers = (Zotero.Reader as any)?._readers as any[] | undefined;
+  if (Array.isArray(readers)) {
+    for (const reader of readers) {
+      if (
+        reader?._iframeWindow === sourceWin ||
+        reader?._internalReader?._primaryView?._iframeWindow === sourceWin
+      ) {
+        const readerWin = reader?._window as
+          | _ZoteroTypes.MainWindow
+          | undefined;
+        if (readerWin && (readerWin as any).ZoteroPane) {
+          return readerWin;
+        }
+      }
     }
   }
 
-  ztoolkit.log("Found tasks (after refined deduplication):", tasks);
-  return tasks;
+  return null;
+}
+
+function isLibraryTabSelected(mainWin: _ZoteroTypes.MainWindow): boolean {
+  const tabs = (mainWin as any).Zotero_Tabs;
+  if (!tabs) {
+    return true;
+  }
+  if (typeof tabs.selectedIsLibrary === "boolean") {
+    return tabs.selectedIsLibrary;
+  }
+  if (typeof tabs.selectedType === "string") {
+    return tabs.selectedType === "library";
+  }
+  return true;
+}
+
+function getSelectedItemIds(sourceWin?: Window | null): number[] {
+  if (sourceWin) {
+    const mainWin = resolveTriggeringMainWindow(sourceWin);
+    if (!mainWin) {
+      return [];
+    }
+    const zoteroPane = (mainWin as any).ZoteroPane;
+    if (!zoteroPane) {
+      return [];
+    }
+    if ("libraryView" in zoteroPane && !zoteroPane.libraryView) {
+      return [];
+    }
+    if (!isLibraryTabSelected(mainWin)) {
+      return [];
+    }
+    return (zoteroPane.getSelectedItems?.() ?? []).map(
+      (item: Zotero.Item) => item.id,
+    );
+  }
+
+  return (Zotero.getActiveZoteroPane()?.getSelectedItems() ?? []).map(
+    (item) => item.id,
+  );
 }
 
 function getConfirmationArticleInfo(

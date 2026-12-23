@@ -2,6 +2,7 @@ import { TranslationTaskData } from "../../types";
 import { getPref, setPref } from "../../utils/prefs";
 import { updateTaskInList } from "./task-manager";
 import { checkIsCN } from "../../utils/cn";
+import { attachDialogOverflowGuard } from "../../utils/dialog";
 import { getString } from "../../utils/locale";
 
 const ATTR_TAG = "BabelDOC_translated";
@@ -394,7 +395,10 @@ async function showNetworkIssueDialog() {
           },
         })
         .addButton(getString("confirm-yes"), "confirm")
-        .addButton(getString("network-slow-dont-remind"), "dontRemind")
+        .addButton(getString("network-slow-dont-remind"), "dontRemind");
+
+      attachDialogOverflowGuard(dialogData, () => dialogHelper.window);
+      dialogHelper
         .setDialogData(dialogData)
         .open(getString("network-slow-title"), {
           width: 380,

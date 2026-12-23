@@ -238,28 +238,28 @@ async function onPrefsEvent(type: string, data: { [key: string]: any }) {
   }
 }
 
-function onShortcuts(type: string) {
+function onShortcuts(type: string, sourceWin?: Window | null) {
   if (!getPref("enableShortcuts")) {
     return;
   }
   switch (type) {
     case "translate":
-      addTasksToQueue();
+      addTasksToQueue(sourceWin);
       break;
     case "showTaskManager":
-      showTaskManager();
+      showTaskManager(sourceWin);
       break;
     default:
       break;
   }
 }
 
-function onTranslate() {
-  addTasksToQueue();
+function onTranslate(sourceWin?: Window | null) {
+  addTasksToQueue(sourceWin);
 }
 
-function onViewTranslationTasks() {
-  showTaskManager();
+function onViewTranslationTasks(sourceWin?: Window | null) {
+  showTaskManager(sourceWin);
 }
 
 // Add your hooks here. For element click, etc.

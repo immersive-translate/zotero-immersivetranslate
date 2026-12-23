@@ -24,7 +24,7 @@ export function registerMenu(doc: Document) {
     listeners: [
       {
         type: "command",
-        listener: () => addon.hooks.onTranslate(),
+        listener: () => addon.hooks.onTranslate(doc.defaultView),
       },
     ],
   });
@@ -53,7 +53,7 @@ export function registerWindowMenu(doc: Document) {
     listeners: [
       {
         type: "command",
-        listener: () => addon.hooks.onViewTranslationTasks(),
+        listener: () => addon.hooks.onViewTranslationTasks(doc.defaultView),
       },
     ],
   });
