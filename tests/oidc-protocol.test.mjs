@@ -226,9 +226,9 @@ test("real SDK login requests S256/nonce/state, then exchanges with public none 
   assert.ok(parameters.get("state"));
   assert.equal(
     parameters.get("scope"),
-    "openid offline_access account:read babeldoc:use",
+    "openid offline_access account:read pdf-translate:submit pdf-translate:read",
   );
-  assert.equal(parameters.get("audience"), "imt:babeldoc-pdf");
+  assert.equal(parameters.get("audience"), "imt:api");
   assert.equal(
     parameters.get("redirect_uri"),
     "http://127.0.0.1:54321/Zotero-Desktop/.v1/Callback",
@@ -261,12 +261,12 @@ test("real SDK login requests S256/nonce/state, then exchanges with public none 
 
 test("configured audiences are all sent in the authorization request", async () => {
   const f = fixture({
-    config: { audience: ["imt:babeldoc-pdf", "example:other"] },
+    config: { audience: ["imt:api", "example:other"] },
   });
   await f.protocol.login(new AbortController().signal);
   assert.equal(
     f.authorize.searchParams.get("audience"),
-    "imt:babeldoc-pdf example:other",
+    "imt:api example:other",
   );
 });
 
@@ -274,7 +274,10 @@ test("a supplied audience must contain the PDF audience as a distinct value", ()
   for (const audience of [
     [],
     ["example:other"],
-    ["imt:babeldoc-pdf", "invalid scope"],
+    ["imt:babeldoc-pdf"],
+    ["imt:api", "imt:babeldoc-pdf"],
+    ["imt:babeldoc-pdf", "imt:api"],
+    ["imt:api", "invalid scope"],
     null,
   ]) {
     assert.throws(

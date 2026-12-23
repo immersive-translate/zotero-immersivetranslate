@@ -5,14 +5,15 @@ import ts from "typescript";
 
 // Shape copied from the Admin's nonsecret native configuration export contract.
 const exported = {
-  audience: ["imt:babeldoc-pdf"],
+  audience: ["imt:api"],
   client_id: "fixture-native-client",
   discovery_url:
     "https://test-auth.funstory.ai/oidc/.well-known/openid-configuration",
   grant_types: ["authorization_code", "refresh_token"],
   redirect_uris: ["http://127.0.0.1/imt-zotero/callback"],
   response_types: ["code"],
-  scope: "openid offline_access account:read babeldoc:use",
+  scope:
+    "openid offline_access account:read pdf-translate:submit pdf-translate:read",
   token_endpoint_auth_method: "none",
 };
 
@@ -98,7 +99,7 @@ test("build configuration consumes the bare native export and preserves the regi
     );
   }
   try {
-    const audience = ["imt:babeldoc-pdf", "example:other"];
+    const audience = ["imt:api", "example:other"];
     const bundled = await load({ ...exported, audience });
     const runtime = await runtimeConfiguration(bundled);
     const { ZoteroOidcProtocol } = await import(await sourceModule("protocol"));
@@ -132,7 +133,11 @@ test("build configuration consumes the bare native export and preserves the regi
     await assert.rejects(protocol.login(controller.signal), /oauth_cancelled/);
     assert.equal(
       authorizationUrl.searchParams.get("audience"),
-      "imt:babeldoc-pdf example:other",
+      "imt:api example:other",
+    );
+    assert.equal(
+      authorizationUrl.searchParams.get("scope"),
+      "openid offline_access account:read pdf-translate:submit pdf-translate:read",
     );
     assert.deepEqual(bundled.audience, audience);
     assert.deepEqual(runtime.audience, audience);
@@ -148,7 +153,7 @@ test("build configuration consumes the bare native export and preserves the regi
       (
         await load({
           ...exported,
-          audience: ["example:other", "imt:babeldoc-pdf"],
+          audience: ["example:other", "imt:api"],
         })
       ).clientId,
       exported.client_id,
@@ -234,20 +239,32 @@ test("build configuration consumes the bare native export and preserves the regi
       { ...exported, client_secret: "not-a-secret-fixture" },
       { ...exported, client_id: "" },
       { ...exported, scope: "openid" },
+      { ...exported, scope: "openid offline_access account:read babeldoc:use" },
+      {
+        ...exported,
+        scope: "openid offline_access account:read pdf-translate:submit",
+      },
+      {
+        ...exported,
+        scope: "openid offline_access account:read pdf-translate:read",
+      },
       { ...exported, grant_types: ["authorization_code"] },
       { ...exported, response_types: ["token"] },
       { ...exported, token_endpoint_auth_method: "client_secret_basic" },
       { ...exported, audience: ["other"] },
-      { ...exported, audience: ["imt:babeldoc-pdf", null] },
-      { ...exported, audience: ["imt:babeldoc-pdf", "imt:babeldoc-pdf"] },
+      { ...exported, audience: ["imt:babeldoc-pdf"] },
+      { ...exported, audience: ["imt:api", "imt:babeldoc-pdf"] },
+      { ...exported, audience: ["imt:babeldoc-pdf", "imt:api"] },
+      { ...exported, audience: ["imt:api", null] },
+      { ...exported, audience: ["imt:api", "imt:api"] },
       {
         ...exported,
         audience: [
-          "imt:babeldoc-pdf",
+          "imt:api",
           ...Array.from({ length: 16 }, (_, i) => `example:${i}`),
         ],
       },
-      { ...exported, audience: ["imt:babeldoc-pdf", "a".repeat(257)] },
+      { ...exported, audience: ["imt:api", "a".repeat(257)] },
       {
         ...exported,
         discovery_url:
@@ -260,6 +277,12 @@ test("build configuration consumes the bare native export and preserves the regi
       },
     ])
       await assert.rejects(load(invalid));
+    await assert.rejects(
+      load(
+        { ...production, audience: ["imt:api", "imt:babeldoc-pdf"] },
+        "production",
+      ),
+    );
     await assert.rejects(
       load(production, "production", "http://production.example/oidc"),
     );

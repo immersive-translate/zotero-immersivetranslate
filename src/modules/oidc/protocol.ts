@@ -12,7 +12,8 @@ import {
 import { Binding, OidcError } from "./types";
 import type { FetchTransport } from "./api-client";
 
-const scope = "openid offline_access account:read babeldoc:use";
+const scope =
+  "openid offline_access account:read pdf-translate:submit pdf-translate:read";
 const networkBudget = 30000;
 const profileBudget = 2000;
 const loginBudget = 5 * 60 * 1000;

@@ -1,10 +1,12 @@
-export const pdfAudience = "imt:babeldoc-pdf";
+export const pdfAudience = "imt:api";
+export const retiredPdfAudience = "imt:babeldoc-pdf";
 
 export function includesPdfAudience(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
     value.length <= 16 &&
     value.includes(pdfAudience) &&
+    !value.includes(retiredPdfAudience) &&
     value.every(
       (audience) =>
         typeof audience === "string" &&
